@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TutorMatchReasonOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["match_reason"],
+  "properties": {
+    "match_reason": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 260
+    }
+  }
+}

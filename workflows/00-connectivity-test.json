@@ -1,0 +1,146 @@
+{
+  "name": "00 - Golden Boots Connectivity Test",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "golden-boots/connectivity-test",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "gb-webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Golden Boots Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst required = ['event_id', 'event_name', 'created_at', 'player_id', 'correlation_id', 'payload'];\nconst missing = required.filter((k) => body[k] === undefined || body[k] === null || body[k] === '');\nif (missing.length > 0) {\n  return [{\n    json: {\n      valid: false,\n      error_summary: `Missing required event envelope fields: ${missing.join(', ')}`,\n      execution_id: `EXE-${Date.now()}`,\n      status: 'FAILED'\n    }\n  }];\n}\nconst now = new Date().toISOString();\nreturn [{\n  json: {\n    valid: true,\n    execution_id: `EXE-${String(body.event_id).replace(/[^A-Za-z0-9]/g, '').slice(0, 10)}`,\n    agent_name: 'Connectivity Test',\n    event_name: body.event_name,\n    player_id: body.player_id,\n    correlation_id: body.correlation_id,\n    status: 'SUCCESS',\n    started_at: body.created_at,\n    completed_at: now,\n    output_ref: `evt:${body.event_id}|ref:n8n-connectivity`,\n    error_summary: ''\n  }\n}];"
+      },
+      "id": "gb-validate-envelope",
+      "name": "Validate Event Envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "gb-if-valid",
+      "name": "Envelope Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Agent_Logs",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "execution_id": "={{ $json.execution_id }}",
+            "agent_name": "={{ $json.agent_name }}",
+            "event_name": "={{ $json.event_name }}",
+            "player_id": "={{ $json.player_id }}",
+            "correlation_id": "={{ $json.correlation_id }}",
+            "status": "={{ $json.status }}",
+            "started_at": "={{ $json.started_at }}",
+            "completed_at": "={{ $json.completed_at }}",
+            "output_ref": "={{ $json.output_ref }}",
+            "error_summary": "={{ $json.error_summary }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "gb-append-agent-log",
+      "name": "Append Agent_Logs Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [920, 220],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, execution_id: $('Validate Event Envelope').item.json.execution_id, correlation_id: $('Validate Event Envelope').item.json.correlation_id, status: 'SUCCESS' } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "gb-respond-ok",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1160, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: { code: 'INVALID_EVENT_ENVELOPE', message: $json.error_summary } } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "gb-respond-error",
+      "name": "Respond Validation Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [920, 420]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Validate Event Envelope", "type": "main", "index": 0 }]]
+    },
+    "Validate Event Envelope": {
+      "main": [[{ "node": "Envelope Valid?", "type": "main", "index": 0 }]]
+    },
+    "Envelope Valid?": {
+      "main": [
+        [{ "node": "Append Agent_Logs Row", "type": "main", "index": 0 }],
+        [{ "node": "Respond Validation Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Append Agent_Logs Row": {
+      "main": [[{ "node": "Respond Success", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,302 @@
+{
+  "parents": [
+    {
+      "parent_id": "PAR-SYN-001",
+      "parent_name": "Maya Vance (Synthetic)",
+      "parent_email": "maya.vance.syn@example.test",
+      "consent_timestamp": "2026-12-01T09:00:00Z",
+      "consent_version": "v1.0-synthetic",
+      "account_status": "ACTIVE"
+    },
+    {
+      "parent_id": "PAR-SYN-002",
+      "parent_name": "Tariq Al-Mansoor (Synthetic)",
+      "parent_email": "tariq.almansoor.syn@example.test",
+      "consent_timestamp": "2026-12-02T10:15:00+04:00",
+      "consent_version": "v1.0-synthetic",
+      "account_status": "ACTIVE"
+    },
+    {
+      "parent_id": "PAR-SYN-003",
+      "parent_name": "Ananya Iyer (Synthetic)",
+      "parent_email": "ananya.iyer.syn@example.test",
+      "consent_timestamp": "2026-12-03T14:30:00+05:30",
+      "consent_version": "v1.0-synthetic",
+      "account_status": "ACTIVE"
+    },
+    {
+      "parent_id": "PAR-SYN-004",
+      "parent_name": "David Osei (Synthetic)",
+      "parent_email": "david.osei.syn@example.test",
+      "consent_timestamp": "2026-12-04T11:20:00Z",
+      "consent_version": "v1.0-synthetic",
+      "account_status": "ACTIVE"
+    },
+    {
+      "parent_id": "PAR-SYN-005",
+      "parent_name": "Elena Morales (Synthetic)",
+      "parent_email": "elena.morales.syn@example.test",
+      "consent_timestamp": "2026-12-05T16:45:00Z",
+      "consent_version": "v1.0-synthetic",
+      "account_status": "ACTIVE"
+    },
+    {
+      "parent_id": "PAR-SYN-006",
+      "parent_name": "Rohan Kapoor (Synthetic)",
+      "parent_email": "rohan.kapoor.syn@example.test",
+      "consent_timestamp": "2026-12-06T08:10:00+05:30",
+      "consent_version": "v1.0-synthetic",
+      "account_status": "ACTIVE"
+    }
+  ],
+  "players": [
+    {
+      "player_id": "PLR-SYN-001",
+      "first_name": "Leo",
+      "grade": 8,
+      "football_level": "CLUB_INTERMEDIATE",
+      "training_slots": [
+        { "day": "TUE", "start_time": "17:30", "end_time": "19:00", "timezone": "UTC" },
+        { "day": "THU", "start_time": "17:30", "end_time": "19:00", "timezone": "UTC" },
+        { "day": "SAT", "start_time": "09:00", "end_time": "11:00", "timezone": "UTC" }
+      ],
+      "weak_subjects": ["Algebra", "Physics"],
+      "strong_subjects": ["English", "History"],
+      "parent_id": "PAR-SYN-001",
+      "consent_status": "GRANTED",
+      "profile_status": "ACTIVE"
+    },
+    {
+      "player_id": "PLR-SYN-002",
+      "first_name": "Zaid",
+      "grade": 10,
+      "football_level": "ACADEMY_ELITE",
+      "training_slots": [
+        { "day": "MON", "start_time": "18:00", "end_time": "19:30", "timezone": "Asia/Dubai" },
+        { "day": "WED", "start_time": "18:00", "end_time": "19:30", "timezone": "Asia/Dubai" },
+        { "day": "FRI", "start_time": "16:30", "end_time": "18:30", "timezone": "Asia/Dubai" }
+      ],
+      "weak_subjects": ["Chemistry", "Calculus"],
+      "strong_subjects": ["Biology"],
+      "parent_id": "PAR-SYN-002",
+      "consent_status": "GRANTED",
+      "profile_status": "ACTIVE"
+    },
+    {
+      "player_id": "PLR-SYN-003",
+      "first_name": "Aarav",
+      "grade": 6,
+      "football_level": "DEVELOPMENT",
+      "training_slots": [
+        { "day": "TUE", "start_time": "16:30", "end_time": "17:45", "timezone": "Asia/Kolkata" },
+        { "day": "SAT", "start_time": "08:00", "end_time": "09:30", "timezone": "Asia/Kolkata" }
+      ],
+      "weak_subjects": ["Fractions", "English Grammar"],
+      "strong_subjects": ["Science"],
+      "parent_id": "PAR-SYN-003",
+      "consent_status": "GRANTED",
+      "profile_status": "ACTIVE"
+    },
+    {
+      "player_id": "PLR-SYN-004",
+      "first_name": "Kofi",
+      "grade": 11,
+      "football_level": "ACADEMY_ELITE",
+      "training_slots": [
+        { "day": "MON", "start_time": "17:00", "end_time": "18:30", "timezone": "UTC" },
+        { "day": "THU", "start_time": "17:00", "end_time": "18:30", "timezone": "UTC" },
+        { "day": "SAT", "start_time": "10:00", "end_time": "12:00", "timezone": "UTC" }
+      ],
+      "weak_subjects": ["Physics", "Statistics"],
+      "strong_subjects": ["Computer Science", "Geography"],
+      "parent_id": "PAR-SYN-004",
+      "consent_status": "GRANTED",
+      "profile_status": "ACTIVE"
+    },
+    {
+      "player_id": "PLR-SYN-005",
+      "first_name": "Mateo",
+      "grade": 7,
+      "football_level": "CLUB_INTERMEDIATE",
+      "training_slots": [
+        { "day": "WED", "start_time": "17:00", "end_time": "18:30", "timezone": "UTC" },
+        { "day": "FRI", "start_time": "17:00", "end_time": "18:30", "timezone": "UTC" }
+      ],
+      "weak_subjects": ["Essay Writing"],
+      "strong_subjects": ["Math", "Science"],
+      "parent_id": "PAR-SYN-005",
+      "consent_status": "GRANTED",
+      "profile_status": "ACTIVE"
+    },
+    {
+      "player_id": "PLR-SYN-006",
+      "first_name": "Kabir",
+      "grade": 12,
+      "football_level": "ACADEMY_ELITE",
+      "training_slots": [
+        { "day": "TUE", "start_time": "18:00", "end_time": "19:30", "timezone": "Asia/Kolkata" },
+        { "day": "THU", "start_time": "18:00", "end_time": "19:30", "timezone": "Asia/Kolkata" },
+        { "day": "SUN", "start_time": "07:30", "end_time": "09:30", "timezone": "Asia/Kolkata" }
+      ],
+      "weak_subjects": ["Calculus", "Economics"],
+      "strong_subjects": ["English"],
+      "parent_id": "PAR-SYN-006",
+      "consent_status": "GRANTED",
+      "profile_status": "ACTIVE"
+    }
+  ],
+  "tutors": [
+    {
+      "tutor_id": "TUT-SYN-001",
+      "tutor_display_name": "Priya Nair (Synthetic)",
+      "subjects": ["Algebra", "Fractions", "Math", "Statistics"],
+      "grades_supported": [6, 7, 8, 9, 10],
+      "tutor_email": "priya.nair.syn@example.test",
+      "meeting_link": "https://meet.example.test/gb-priya-nair",
+      "active_status": "ACTIVE"
+    },
+    {
+      "tutor_id": "TUT-SYN-002",
+      "tutor_display_name": "Daniel Okafor (Synthetic)",
+      "subjects": ["Physics", "Chemistry", "Science"],
+      "grades_supported": [7, 8, 9, 10, 11, 12],
+      "tutor_email": "daniel.okafor.syn@example.test",
+      "meeting_link": "https://meet.example.test/gb-daniel-okafor",
+      "active_status": "ACTIVE"
+    },
+    {
+      "tutor_id": "TUT-SYN-003",
+      "tutor_display_name": "Clara Lindqvist (Synthetic)",
+      "subjects": ["English", "English Grammar", "Essay Writing", "History"],
+      "grades_supported": [6, 7, 8, 9, 10],
+      "tutor_email": "clara.lindqvist.syn@example.test",
+      "meeting_link": "https://meet.example.test/gb-clara-lindqvist",
+      "active_status": "ACTIVE"
+    },
+    {
+      "tutor_id": "TUT-SYN-004",
+      "tutor_display_name": "Arjun Mehta (Synthetic)",
+      "subjects": ["Calculus", "Algebra", "Physics"],
+      "grades_supported": [9, 10, 11, 12],
+      "tutor_email": "arjun.mehta.syn@example.test",
+      "meeting_link": "https://meet.example.test/gb-arjun-mehta",
+      "active_status": "ACTIVE"
+    },
+    {
+      "tutor_id": "TUT-SYN-005",
+      "tutor_display_name": "Nadia Haddad (Synthetic)",
+      "subjects": ["Chemistry", "Biology", "Economics"],
+      "grades_supported": [8, 9, 10, 11, 12],
+      "tutor_email": "nadia.haddad.syn@example.test",
+      "meeting_link": "https://meet.example.test/gb-nadia-haddad",
+      "active_status": "ACTIVE"
+    },
+    {
+      "tutor_id": "TUT-SYN-006",
+      "tutor_display_name": "Marcus Reid (Synthetic)",
+      "subjects": ["Statistics", "Computer Science", "Math"],
+      "grades_supported": [7, 8, 9, 10, 11, 12],
+      "tutor_email": "marcus.reid.syn@example.test",
+      "meeting_link": "https://meet.example.test/gb-marcus-reid",
+      "active_status": "ACTIVE"
+    }
+  ],
+  "tutor_availability": [
+    {
+      "availability_id": "AVL-SYN-001",
+      "tutor_id": "TUT-SYN-001",
+      "day_of_week": "MON",
+      "start_time": "16:30",
+      "end_time": "18:30",
+      "timezone": "UTC"
+    },
+    {
+      "availability_id": "AVL-SYN-002",
+      "tutor_id": "TUT-SYN-001",
+      "day_of_week": "WED",
+      "start_time": "17:30",
+      "end_time": "19:30",
+      "timezone": "UTC"
+    },
+    {
+      "availability_id": "AVL-SYN-003",
+      "tutor_id": "TUT-SYN-002",
+      "day_of_week": "MON",
+      "start_time": "17:00",
+      "end_time": "18:00",
+      "timezone": "UTC"
+    },
+    {
+      "availability_id": "AVL-SYN-004",
+      "tutor_id": "TUT-SYN-002",
+      "day_of_week": "FRI",
+      "start_time": "17:00",
+      "end_time": "19:00",
+      "timezone": "UTC"
+    },
+    {
+      "availability_id": "AVL-SYN-005",
+      "tutor_id": "TUT-SYN-003",
+      "day_of_week": "TUE",
+      "start_time": "17:00",
+      "end_time": "19:00",
+      "timezone": "UTC"
+    },
+    {
+      "availability_id": "AVL-SYN-006",
+      "tutor_id": "TUT-SYN-003",
+      "day_of_week": "THU",
+      "start_time": "16:00",
+      "end_time": "18:00",
+      "timezone": "UTC"
+    },
+    {
+      "availability_id": "AVL-SYN-007",
+      "tutor_id": "TUT-SYN-004",
+      "day_of_week": "WED",
+      "start_time": "18:00",
+      "end_time": "20:00",
+      "timezone": "Asia/Kolkata"
+    },
+    {
+      "availability_id": "AVL-SYN-008",
+      "tutor_id": "TUT-SYN-004",
+      "day_of_week": "SAT",
+      "start_time": "14:00",
+      "end_time": "16:00",
+      "timezone": "Asia/Kolkata"
+    },
+    {
+      "availability_id": "AVL-SYN-009",
+      "tutor_id": "TUT-SYN-005",
+      "day_of_week": "TUE",
+      "start_time": "17:30",
+      "end_time": "19:30",
+      "timezone": "Asia/Dubai"
+    },
+    {
+      "availability_id": "AVL-SYN-010",
+      "tutor_id": "TUT-SYN-005",
+      "day_of_week": "THU",
+      "start_time": "17:30",
+      "end_time": "19:30",
+      "timezone": "Asia/Dubai"
+    },
+    {
+      "availability_id": "AVL-SYN-011",
+      "tutor_id": "TUT-SYN-006",
+      "day_of_week": "WED",
+      "start_time": "16:00",
+      "end_time": "18:00",
+      "timezone": "UTC"
+    },
+    {
+      "availability_id": "AVL-SYN-012",
+      "tutor_id": "TUT-SYN-006",
+      "day_of_week": "SUN",
+      "start_time": "15:00",
+      "end_time": "17:00",
+      "timezone": "UTC"
+    }
+  ]
+}

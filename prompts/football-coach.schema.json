@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FootballCoachPlanOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "weekly_focus",
+    "drills",
+    "general_wellbeing_tips",
+    "rest_notes",
+    "safety_notice"
+  ],
+  "properties": {
+    "weekly_focus": { "type": "string", "minLength": 10, "maxLength": 200 },
+    "drills": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["day", "session", "duration_minutes"],
+        "properties": {
+          "day": { "type": "string", "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] },
+          "session": { "type": "string", "minLength": 5 },
+          "duration_minutes": { "type": "integer", "minimum": 5, "maximum": 45 }
+        }
+      }
+    },
+    "general_wellbeing_tips": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "type": "string", "minLength": 5 }
+    },
+    "rest_notes": { "type": "string", "minLength": 10 },
+    "safety_notice": { "type": "string", "minLength": 20 }
+  }
+}

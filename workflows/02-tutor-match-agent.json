@@ -1,0 +1,191 @@
+{
+  "name": "02 - Golden Boots Tutor Match Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "golden-boots/tutor-match",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "tm-webhook",
+      "name": "Webhook Trigger (PLAYER_PROFILE_CREATED)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Golden Boots Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Tutors", "mode": "name" }
+      },
+      "id": "tm-read-tutors",
+      "name": "Load Tutors",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [380, 220],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Tutor_Availability", "mode": "name" }
+      },
+      "id": "tm-read-avail",
+      "name": "Load Tutor_Availability",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [600, 220],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const evt = $('Webhook Trigger (PLAYER_PROFILE_CREATED)').item.json.body ?? $('Webhook Trigger (PLAYER_PROFILE_CREATED)').item.json;\nconst player = evt.payload ?? evt;\nconst tutors = $('Load Tutors').all().map(i => i.json);\nconst avails = $('Load Tutor_Availability').all().map(i => i.json);\nconst toMin = (hhmm) => { const [h,m] = String(hhmm).split(':').map(Number); return h*60+m; };\nconst overlaps = (a1,a2,b1,b2) => a1 < b2 && b1 < a2;\nconst weak = Array.isArray(player.weak_subjects) ? player.weak_subjects : JSON.parse(player.weak_subjects || '[]');\nconst slots = Array.isArray(player.training_slots) ? player.training_slots : JSON.parse(player.training_slots || '[]');\nconst grade = Number(player.grade);\nconst candidates = [];\nfor (const t of tutors) {\n  if (t.active_status !== 'ACTIVE') continue;\n  const subjects = Array.isArray(t.subjects) ? t.subjects : JSON.parse(t.subjects || '[]');\n  const grades = Array.isArray(t.grades_supported) ? t.grades_supported : JSON.parse(t.grades_supported || '[]');\n  const subjIdx = weak.findIndex(w => subjects.some(s => s.toLowerCase() === w.toLowerCase()));\n  if (subjIdx === -1 || !grades.includes(grade)) continue;\n  for (const a of avails.filter(x => x.tutor_id === t.tutor_id)) {\n    const conflict = slots.some(s => s.day === a.day_of_week && overlaps(toMin(a.start_time), toMin(a.end_time), toMin(s.start_time), toMin(s.end_time)));\n    if (conflict) continue;\n    const score = (subjIdx === 0 ? 45 : 35) + 25 + 20;\n    candidates.push({ tutor_id: t.tutor_id, tutor_display_name: t.tutor_display_name, subject: weak[subjIdx], slot_label: `${a.day_of_week} ${a.start_time}-${a.end_time} ${a.timezone}`, match_score: score });\n  }\n}\ncandidates.sort((a,b) => b.match_score - a.match_score);\nif (candidates.length === 0) {\n  return [{ json: { matched: false, player_id: evt.player_id, correlation_id: evt.correlation_id } }];\n}\nreturn [{ json: { matched: true, player_id: evt.player_id, correlation_id: evt.correlation_id, grade, top: candidates[0] } }];"
+      },
+      "id": "tm-filter-rank",
+      "name": "Deterministic Filter & Rank",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [840, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.matched }}", "value2": true }]
+        }
+      },
+      "id": "tm-if-matched",
+      "name": "Eligible Tutor Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1060, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ systemInstruction: { parts: [{ text: 'You are Tutor Match Agent. Explain why this verified match fits in 1-2 sentences (10-260 chars). Never invent availability or confirm booking. Return JSON {\"match_reason\": string}.' }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify($json.top) }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }}"
+      },
+      "id": "tm-llm-reason",
+      "name": "LLM Match Explanation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 140],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_LLM_API_KEY_CREDENTIAL_ID",
+          "name": "Golden Boots LLM API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Match_Offers", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "offer_id": "={{ 'OFF-' + Date.now() }}",
+            "player_id": "={{ $('Deterministic Filter & Rank').item.json.player_id }}",
+            "tutor_id": "={{ $('Deterministic Filter & Rank').item.json.top.tutor_id }}",
+            "subject": "={{ $('Deterministic Filter & Rank').item.json.top.subject }}",
+            "proposed_start": "={{ new Date(Date.now() + 86400000).toISOString() }}",
+            "proposed_end": "={{ new Date(Date.now() + 90000000).toISOString() }}",
+            "match_score": "={{ $('Deterministic Filter & Rank').item.json.top.match_score }}",
+            "match_reason": "={{ JSON.parse($json.candidates[0].content.parts[0].text).match_reason }}",
+            "approval_status": "PENDING_PARENT_APPROVAL",
+            "expires_at": "={{ new Date(Date.now() + 172800000).toISOString() }}"
+          }
+        }
+      },
+      "id": "tm-save-offer",
+      "name": "Save Match_Offer (PENDING_PARENT_APPROVAL)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1540, 140],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, matched: true, approval_status: 'PENDING_PARENT_APPROVAL', player_id: $('Deterministic Filter & Rank').item.json.player_id, correlation_id: $('Deterministic Filter & Rank').item.json.correlation_id } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "tm-respond-match",
+      "name": "Respond Offer Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1780, 140]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, matched: false, reason: 'NO_ELIGIBLE_TUTOR', player_id: $json.player_id, correlation_id: $json.correlation_id } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "tm-respond-nomatch",
+      "name": "Respond No Match",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1300, 340]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (PLAYER_PROFILE_CREATED)": { "main": [[{ "node": "Load Tutors", "type": "main", "index": 0 }]] },
+    "Load Tutors": { "main": [[{ "node": "Load Tutor_Availability", "type": "main", "index": 0 }]] },
+    "Load Tutor_Availability": { "main": [[{ "node": "Deterministic Filter & Rank", "type": "main", "index": 0 }]] },
+    "Deterministic Filter & Rank": { "main": [[{ "node": "Eligible Tutor Found?", "type": "main", "index": 0 }]] },
+    "Eligible Tutor Found?": {
+      "main": [
+        [{ "node": "LLM Match Explanation", "type": "main", "index": 0 }],
+        [{ "node": "Respond No Match", "type": "main", "index": 0 }]
+      ]
+    },
+    "LLM Match Explanation": { "main": [[{ "node": "Save Match_Offer (PENDING_PARENT_APPROVAL)", "type": "main", "index": 0 }]] },
+    "Save Match_Offer (PENDING_PARENT_APPROVAL)": { "main": [[{ "node": "Respond Offer Created", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateCredsSetupCompleted": false }
+}

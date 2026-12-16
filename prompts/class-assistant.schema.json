@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClassAssistantOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "booking_id",
+    "reminder_status",
+    "feedback_url",
+    "event_timestamps"
+  ],
+  "properties": {
+    "message_id": { "type": "string", "minLength": 3 },
+    "booking_id": { "type": "string", "minLength": 3 },
+    "reminder_status": {
+      "type": "string",
+      "enum": ["SCHEDULED", "RESCHEDULED", "CANCELLED", "FEEDBACK_SENT"]
+    },
+    "feedback_url": { "type": "string", "format": "uri" },
+    "event_timestamps": {
+      "type": "object",
+      "required": ["sent_at"],
+      "properties": {
+        "sent_at": { "type": "string" },
+        "reminder_24h_at": { "type": "string" },
+        "reminder_1h_at": { "type": "string" }
+      }
+    }
+  }
+}

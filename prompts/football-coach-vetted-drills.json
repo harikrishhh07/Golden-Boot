@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "safety_notice_template": "General football education only — not medical advice. Never train through pain. If pain or injury occurs, stop activity, tell a parent, and consult a qualified doctor or physiotherapist.",
+  "wellbeing_education": [
+    "Hydrate with water before, during, and after training sessions.",
+    "Eat balanced meals with carbohydrates, lean protein, fruits, and vegetables—no restrictive diets or supplements.",
+    "Aim for 8–9 hours of sleep to support school focus and physical recovery."
+  ],
+  "drills_by_level": {
+    "DEVELOPMENT": [
+      { "session": "5-min dynamic warm-up + light two-foot ball taps (low intensity)", "duration_minutes": 20 },
+      { "session": "Wall-pass first-touch control & gentle dribbling cones", "duration_minutes": 20 },
+      { "session": "Light mobility stretch & balance coordination", "duration_minutes": 15 }
+    ],
+    "CLUB_INTERMEDIATE": [
+      { "session": "Dynamic warm-up + two-touch wall passing & shoulder-check scanning", "duration_minutes": 25 },
+      { "session": "Weak-foot receiving & controlled short-pass rhythm (low impact)", "duration_minutes": 25 },
+      { "session": "Recovery cooldown, calf/hip mobility & hydration check", "duration_minutes": 15 }
+    ],
+    "ACADEMY_ELITE": [
+      { "session": "Pre-activation mobility + first-touch orientation & scan drills", "duration_minutes": 25 },
+      { "session": "Controlled technical passing accuracy & tempo control (non-sprint)", "duration_minutes": 25 },
+      { "session": "Active recovery mobility & breathing cooldown", "duration_minutes": 20 }
+    ]
+  }
+}

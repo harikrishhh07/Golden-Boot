@@ -1,0 +1,144 @@
+{
+  "name": "03 - Golden Boots Class Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "golden-boots/class-assistant",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ca-webhook",
+      "name": "Webhook Trigger (BOOKING_CONFIRMED)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Golden Boots Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const evt = $input.first().json.body ?? $input.first().json;\nconst payload = evt.payload ?? evt;\nif (evt.event_name !== 'BOOKING_CONFIRMED') {\n  return [{ json: { allowed: false, error: 'CLASS_ASSISTANT_BLOCKED: Requires verified BOOKING_CONFIRMED event.' } }];\n}\nconst bookingId = payload.booking_id;\nconst parentEmail = payload.parent_email;\nconst tutorEmail = payload.tutor_email;\nconst startAt = payload.start_at;\nif (!bookingId || !parentEmail || !startAt) {\n  return [{ json: { allowed: false, error: 'VALIDATION_ERROR: booking_id, parent_email, and start_at are required.' } }];\n}\nconst startMs = Date.parse(startAt);\nconst reminder24h = new Date(startMs - 24 * 3600000).toISOString();\nconst reminder1h = new Date(startMs - 3600000).toISOString();\nconst appBase = $vars.GOLDEN_BOOTS_APP_BASE_URL || 'https://golden-boots.example.com';\nconst feedbackUrl = `${appBase}/parent?tab=feedback&bookingId=${encodeURIComponent(bookingId)}`;\nreturn [{\n  json: {\n    allowed: true,\n    event_id: evt.event_id,\n    player_id: evt.player_id,\n    correlation_id: evt.correlation_id,\n    booking_id: bookingId,\n    parent_email: parentEmail,\n    tutor_email: tutorEmail || '',\n    start_at: startAt,\n    reminder_24h_at: reminder24h,\n    reminder_1h_at: reminder1h,\n    feedback_url: feedbackUrl\n  }\n}];"
+      },
+      "id": "ca-guard",
+      "name": "Verify BOOKING_CONFIRMED & Compute Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.allowed }}", "value2": true }]
+        }
+      },
+      "id": "ca-if-allowed",
+      "name": "Booking Verified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.parent_email }}",
+        "subject": "={{ '[Golden Boots] Class Confirmed — ' + $json.booking_id }}",
+        "message": "={{ 'Your tutoring booking ' + $json.booking_id + ' is confirmed for ' + $json.start_at + '. 24h and 1h reminders are scheduled. Post-class feedback link: ' + $json.feedback_url }}",
+        "options": {
+          "ccList": "={{ $json.tutor_email }}"
+        }
+      },
+      "id": "ca-gmail-confirm",
+      "name": "Gmail Parent Confirmation (Tutor CC'd)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [900, 220],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_N8N_GMAIL_CREDENTIAL_ID",
+          "name": "Golden Boots Gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Agent_Logs", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "execution_id": "={{ 'EXE-' + Date.now() }}",
+            "agent_name": "Class Assistant",
+            "event_name": "BOOKING_CONFIRMED",
+            "player_id": "={{ $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.player_id }}",
+            "correlation_id": "={{ $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.correlation_id }}",
+            "status": "SUCCESS",
+            "started_at": "={{ new Date().toISOString() }}",
+            "completed_at": "={{ new Date().toISOString() }}",
+            "output_ref": "={{ 'evt:' + $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.event_id + '|ref:' + $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.booking_id }}",
+            "error_summary": ""
+          }
+        }
+      },
+      "id": "ca-log-sheet",
+      "name": "Log Class Assistant Delivery",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1140, 220],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, booking_id: $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.booking_id, reminder_status: 'SCHEDULED', feedback_url: $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.feedback_url, reminder_24h_at: $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.reminder_24h_at, reminder_1h_at: $('Verify BOOKING_CONFIRMED & Compute Reminders').item.json.reminder_1h_at } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "ca-respond-ok",
+      "name": "Respond Confirmation Sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1380, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: { code: 'CLASS_ASSISTANT_BLOCKED', message: $json.error } } }}",
+        "options": { "responseCode": 403 }
+      },
+      "id": "ca-respond-blocked",
+      "name": "Respond Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [900, 420]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (BOOKING_CONFIRMED)": { "main": [[{ "node": "Verify BOOKING_CONFIRMED & Compute Reminders", "type": "main", "index": 0 }]] },
+    "Verify BOOKING_CONFIRMED & Compute Reminders": { "main": [[{ "node": "Booking Verified?", "type": "main", "index": 0 }]] },
+    "Booking Verified?": {
+      "main": [
+        [{ "node": "Gmail Parent Confirmation (Tutor CC'd)", "type": "main", "index": 0 }],
+        [{ "node": "Respond Blocked", "type": "main", "index": 0 }]
+      ]
+    },
+    "Gmail Parent Confirmation (Tutor CC'd)": { "main": [[{ "node": "Log Class Assistant Delivery", "type": "main", "index": 0 }]] },
+    "Log Class Assistant Delivery": { "main": [[{ "node": "Respond Confirmation Sent", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateCredsSetupCompleted": false }
+}

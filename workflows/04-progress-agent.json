@@ -1,0 +1,168 @@
+{
+  "name": "04 - Golden Boots Progress Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "golden-boots/progress-agent",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "pr-webhook",
+      "name": "Webhook Trigger (CLASS_FEEDBACK_SUBMITTED)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Golden Boots Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Feedback", "mode": "name" }
+      },
+      "id": "pr-read-feedback",
+      "name": "Load Feedback History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [380, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const evt = $('Webhook Trigger (CLASS_FEEDBACK_SUBMITTED)').item.json.body ?? $('Webhook Trigger (CLASS_FEEDBACK_SUBMITTED)').item.json;\nconst payload = evt.payload ?? evt;\nconst allFeedback = $('Load Feedback History').all().map(i => i.json);\nconst current = allFeedback.find(f => f.feedback_id === payload.feedback_id) || payload;\nconst attended = String(current.attended).toLowerCase() === 'true';\nconst understanding = Number(current.understanding_rating);\nconst tutorRating = Number(current.tutor_rating);\nif (Number.isNaN(understanding) || understanding < 1 || understanding > 5) {\n  throw new Error('VALIDATION_ERROR: understanding_rating must be 1..5');\n}\nconst measuredFacts = [\n  `Session (${current.booking_id}): attended=${attended ? 'Yes' : 'No'}, understanding=${understanding}/5, tutor_rating=${tutorRating}/5`,\n  `Homework status recorded: ${current.homework_status}`\n];\nconst subjectiveNotes = current.parent_comment ? [`Parent note: ${String(current.parent_comment).trim()}`] : [];\nconst dateStr = String(current.submitted_at || new Date().toISOString()).slice(0, 10);\nreturn [{\n  json: {\n    event_id: evt.event_id,\n    player_id: evt.player_id,\n    correlation_id: evt.correlation_id,\n    parent_email: payload.parent_email,\n    tutor_email: payload.tutor_email || '',\n    evidence_window: `${dateStr} to ${dateStr}`,\n    measured_facts: measuredFacts,\n    subjective_notes: subjectiveNotes\n  }\n}];"
+      },
+      "id": "pr-extract-facts",
+      "name": "Separate Measured Facts & Subjective Notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [620, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ systemInstruction: { parts: [{ text: 'You are Progress Agent. Never fabricate grades, percentages, or attendance. Keep measured_facts separate from subjective_notes. Return JSON {observed_progress:{measured_facts,subjective_notes},strengths,improvement_areas,next_steps}.' }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify({ evidence_window: $json.evidence_window, measured_facts: $json.measured_facts, subjective_notes: $json.subjective_notes }) }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }}"
+      },
+      "id": "pr-llm-report",
+      "name": "LLM Structured Progress Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_LLM_API_KEY_CREDENTIAL_ID",
+          "name": "Golden Boots LLM API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Separate Measured Facts & Subjective Notes').item.json;\nconst rawText = $input.first().json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';\nconst parsed = JSON.parse(rawText);\nif (!Array.isArray(parsed.strengths) || !Array.isArray(parsed.improvement_areas) || !Array.isArray(parsed.next_steps)) {\n  throw new Error('LLM_OUTPUT_INVALID: Progress report arrays missing');\n}\nreturn [{\n  json: {\n    report_id: `RPT-${Date.now()}`,\n    player_id: ctx.player_id,\n    correlation_id: ctx.correlation_id,\n    event_id: ctx.event_id,\n    parent_email: ctx.parent_email,\n    tutor_email: ctx.tutor_email,\n    evidence_window: ctx.evidence_window,\n    strengths: parsed.strengths,\n    improvement_areas: parsed.improvement_areas,\n    next_steps: parsed.next_steps,\n    generated_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "pr-validate-report",
+      "name": "Validate Progress Schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Progress_Reports", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "report_id": "={{ $json.report_id }}",
+            "player_id": "={{ $json.player_id }}",
+            "evidence_window": "={{ $json.evidence_window }}",
+            "strengths": "={{ JSON.stringify($json.strengths) }}",
+            "improvement_areas": "={{ JSON.stringify($json.improvement_areas) }}",
+            "next_steps": "={{ JSON.stringify($json.next_steps) }}",
+            "generated_at": "={{ $json.generated_at }}"
+          }
+        }
+      },
+      "id": "pr-save-report",
+      "name": "Save Progress_Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1340, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Validate Progress Schema').item.json.parent_email }}",
+        "subject": "={{ '[Golden Boots] Progress Report ' + $('Validate Progress Schema').item.json.report_id }}",
+        "message": "={{ 'Progress report (' + $('Validate Progress Schema').item.json.evidence_window + ')\\nStrengths: ' + $('Validate Progress Schema').item.json.strengths.join('; ') + '\\nNext steps: ' + $('Validate Progress Schema').item.json.next_steps.join('; ') }}",
+        "options": {
+          "ccList": "={{ $('Validate Progress Schema').item.json.tutor_email }}"
+        }
+      },
+      "id": "pr-email-report",
+      "name": "Email Parent & Authorized Tutor",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1580, 300],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_N8N_GMAIL_CREDENTIAL_ID",
+          "name": "Golden Boots Gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, event_name: 'PROGRESS_REPORT_CREATED', report_id: $('Validate Progress Schema').item.json.report_id, correlation_id: $('Validate Progress Schema').item.json.correlation_id } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "pr-respond",
+      "name": "Respond Report Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1820, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (CLASS_FEEDBACK_SUBMITTED)": { "main": [[{ "node": "Load Feedback History", "type": "main", "index": 0 }]] },
+    "Load Feedback History": { "main": [[{ "node": "Separate Measured Facts & Subjective Notes", "type": "main", "index": 0 }]] },
+    "Separate Measured Facts & Subjective Notes": { "main": [[{ "node": "LLM Structured Progress Report", "type": "main", "index": 0 }]] },
+    "LLM Structured Progress Report": { "main": [[{ "node": "Validate Progress Schema", "type": "main", "index": 0 }]] },
+    "Validate Progress Schema": { "main": [[{ "node": "Save Progress_Report", "type": "main", "index": 0 }]] },
+    "Save Progress_Report": { "main": [[{ "node": "Email Parent & Authorized Tutor", "type": "main", "index": 0 }]] },
+    "Email Parent & Authorized Tutor": { "main": [[{ "node": "Respond Report Created", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateCredsSetupCompleted": false }
+}

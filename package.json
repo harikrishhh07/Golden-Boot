@@ -1,0 +1,11 @@
+{
+  "name": "golden-boots",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "npm --prefix backend run check && npm --prefix frontend run check",
+    "test": "npm --prefix backend test",
+    "seed": "npm --prefix backend run seed"
+  }
+}

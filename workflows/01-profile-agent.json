@@ -1,0 +1,166 @@
+{
+  "name": "01 - Golden Boots Profile Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "golden-boots/profile-agent",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "pa-webhook",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Golden Boots Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? $input.first().json;\nconst payload = body.payload ?? body;\nconst consentOk = payload.consent_status === 'GRANTED' || payload.consent_accepted === true;\nif (!consentOk) {\n  return [{ json: { valid: false, error: 'CONSENT_REQUIRED: Parent consent is missing.' } }];\n}\nconst grade = Number(payload.grade);\nif (!payload.first_name || Number.isNaN(grade) || grade < 6 || grade > 12) {\n  return [{ json: { valid: false, error: 'VALIDATION_ERROR: Valid first_name and grade (6-12) required.' } }];\n}\nif (!Array.isArray(payload.training_slots) || payload.training_slots.length === 0) {\n  return [{ json: { valid: false, error: 'VALIDATION_ERROR: Normalized training_slots required.' } }];\n}\nreturn [{\n  json: {\n    valid: true,\n    event_id: body.event_id ?? `EVT-${Date.now()}`,\n    correlation_id: body.correlation_id ?? `CORR-${Date.now()}`,\n    player_id: body.player_id ?? payload.player_id,\n    first_name: String(payload.first_name).trim(),\n    grade,\n    football_level: payload.football_level,\n    training_slots: payload.training_slots,\n    weak_subjects: payload.weak_subjects ?? [],\n    strong_subjects: payload.strong_subjects ?? []\n  }\n}];"
+      },
+      "id": "pa-validate",
+      "name": "Validate Consent & Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "pa-if-valid",
+      "name": "Valid & Consented?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ systemInstruction: { parts: [{ text: 'You are Profile Agent for Golden Boots. Summarize ONLY provided player fields in 1-2 concise sentences (<=280 chars). Never invent facts or book tutors. Return JSON {\"profile_summary\": string}.' }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify({ first_name: $json.first_name, grade: $json.grade, football_level: $json.football_level, training_slots: $json.training_slots, weak_subjects: $json.weak_subjects, strong_subjects: $json.strong_subjects }) }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }}",
+        "options": {}
+      },
+      "id": "pa-llm-summary",
+      "name": "LLM Profile Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_LLM_API_KEY_CREDENTIAL_ID",
+          "name": "Golden Boots LLM API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Validate Consent & Fields').item.json;\nconst rawText = $input.first().json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';\nlet parsed;\ntry {\n  parsed = JSON.parse(rawText);\n} catch {\n  throw new Error('LLM_OUTPUT_INVALID: Summary response is not valid JSON');\n}\nif (!parsed || typeof parsed.profile_summary !== 'string' || parsed.profile_summary.length < 10 || parsed.profile_summary.length > 280) {\n  throw new Error('LLM_OUTPUT_INVALID: profile_summary failed schema constraints');\n}\nreturn [{\n  json: {\n    event_id: `EVT-PF-${Date.now()}`,\n    event_name: 'PLAYER_PROFILE_CREATED',\n    created_at: new Date().toISOString(),\n    player_id: prev.player_id,\n    correlation_id: prev.correlation_id,\n    payload: {\n      player_id: prev.player_id,\n      grade: prev.grade,\n      football_level: prev.football_level,\n      training_slots: prev.training_slots,\n      weak_subjects: prev.weak_subjects,\n      strong_subjects: prev.strong_subjects,\n      profile_summary: parsed.profile_summary,\n      correlation_id: prev.correlation_id\n    }\n  }\n}];"
+      },
+      "id": "pa-schema-guard",
+      "name": "Validate LLM Schema & Build Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 220]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Agent_Logs",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "execution_id": "={{ 'EXE-' + Date.now() }}",
+            "agent_name": "Profile Agent",
+            "event_name": "PLAYER_PROFILE_CREATED",
+            "player_id": "={{ $json.player_id }}",
+            "correlation_id": "={{ $json.correlation_id }}",
+            "status": "SUCCESS",
+            "started_at": "={{ $json.created_at }}",
+            "completed_at": "={{ new Date().toISOString() }}",
+            "output_ref": "={{ 'evt:' + $json.event_id + '|ref:' + $json.player_id }}",
+            "error_summary": ""
+          }
+        }
+      },
+      "id": "pa-log-sheet",
+      "name": "Log Profile Execution",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1360, 220],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, emitted_event: $('Validate LLM Schema & Build Event').item.json } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "pa-respond-ok",
+      "name": "Respond Profile Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1600, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: { code: 'PROFILE_VALIDATION_FAILED', message: $json.error } } }}",
+        "options": { "responseCode": 400 }
+      },
+      "id": "pa-respond-err",
+      "name": "Respond Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [880, 420]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": { "main": [[{ "node": "Validate Consent & Fields", "type": "main", "index": 0 }]] },
+    "Validate Consent & Fields": { "main": [[{ "node": "Valid & Consented?", "type": "main", "index": 0 }]] },
+    "Valid & Consented?": {
+      "main": [
+        [{ "node": "LLM Profile Summary", "type": "main", "index": 0 }],
+        [{ "node": "Respond Blocked", "type": "main", "index": 0 }]
+      ]
+    },
+    "LLM Profile Summary": { "main": [[{ "node": "Validate LLM Schema & Build Event", "type": "main", "index": 0 }]] },
+    "Validate LLM Schema & Build Event": { "main": [[{ "node": "Log Profile Execution", "type": "main", "index": 0 }]] },
+    "Log Profile Execution": { "main": [[{ "node": "Respond Profile Created", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateCredsSetupCompleted": false }
+}

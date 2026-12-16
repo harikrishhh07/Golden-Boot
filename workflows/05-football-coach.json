@@ -1,0 +1,111 @@
+{
+  "name": "05 - Golden Boots Football Coach",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "golden-boots/football-coach",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "fc-webhook",
+      "name": "Webhook Trigger (FOOTBALL_PLAN_CREATED)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 260],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_N8N_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Golden Boots Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const evt = $input.first().json.body ?? $input.first().json;\nconst plan = evt.payload;\nif (evt.event_name !== 'FOOTBALL_PLAN_CREATED') {\n  throw new Error('INVALID_EVENT: Expected FOOTBALL_PLAN_CREATED');\n}\nif (typeof evt.player_id !== 'string' || typeof evt.correlation_id !== 'string' || typeof evt.created_at !== 'string' || !plan || typeof plan !== 'object') {\n  throw new Error('INVALID_EVENT: Required event envelope fields are missing');\n}\nif (typeof plan.plan_id !== 'string' || typeof plan.player_first_name !== 'string' || typeof plan.parent_email !== 'string' || !plan.parent_email.includes('@') || typeof plan.week_start !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(plan.week_start) || typeof plan.weekly_focus !== 'string' || !Array.isArray(plan.drills) || !Array.isArray(plan.general_wellbeing_tips) || typeof plan.rest_notes !== 'string' || typeof plan.safety_notice !== 'string') {\n  throw new Error('INVALID_EVENT: Football plan payload is incomplete');\n}\nreturn [{ json: { plan_id: plan.plan_id, player_id: evt.player_id, player_first_name: plan.player_first_name, parent_email: plan.parent_email, correlation_id: evt.correlation_id, week_start: plan.week_start, generated_at: evt.created_at, plan } }];"
+      },
+      "id": "fc-validate-plan",
+      "name": "Validate Football Plan Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 320]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $vars.GOLDEN_BOOTS_SHEET_ID || 'REPLACE_WITH_GOOGLE_SHEET_ID' }}",
+          "mode": "id"
+        },
+        "sheetName": { "__rl": true, "value": "Football_Plans", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "plan_id": "={{ $json.plan_id }}",
+            "player_id": "={{ $json.player_id }}",
+            "week_start": "={{ $json.week_start }}",
+            "drills": "={{ JSON.stringify($json.plan.drills) }}",
+            "wellbeing_tips": "={{ JSON.stringify($json.plan.general_wellbeing_tips) }}",
+            "rest_notes": "={{ $json.plan.rest_notes + ' | ' + $json.plan.safety_notice }}",
+            "generated_at": "={{ $json.generated_at }}"
+          },
+          "matchingColumns": ["plan_id"]
+        },
+        "options": {}
+      },
+      "id": "fc-save-plan",
+      "name": "Save Football_Plan",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1380, 320],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_N8N_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Golden Boots Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Validate Football Plan Event').item.json.parent_email }}",
+        "subject": "={{ '[Golden Boots] Weekly Football Plan — ' + $('Validate Football Plan Event').item.json.player_first_name + ' (' + $('Validate Football Plan Event').item.json.week_start + ')' }}",
+        "message": "={{ 'A weekly football plan for ' + $('Validate Football Plan Event').item.json.player_first_name + ' is ready for the week of ' + $('Validate Football Plan Event').item.json.week_start + '.\\n\\nFocus: ' + $('Validate Football Plan Event').item.json.plan.weekly_focus + '\\n\\nDrills:\\n' + $('Validate Football Plan Event').item.json.plan.drills.map(d => d.day + ': ' + d.session + ' (' + d.duration_minutes + ' minutes)').join('\\n') + '\\n\\nWellbeing tips:\\n' + $('Validate Football Plan Event').item.json.plan.general_wellbeing_tips.join('\\n') + '\\n\\nRest: ' + $('Validate Football Plan Event').item.json.plan.rest_notes + '\\n\\nSafety: ' + $('Validate Football Plan Event').item.json.plan.safety_notice }}",
+        "options": {}
+      },
+      "id": "fc-gmail-plan",
+      "name": "Email Weekly Plan to Parent",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1620, 320],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_N8N_GMAIL_CREDENTIAL_ID",
+          "name": "Golden Boots Gmail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, event_name: 'FOOTBALL_PLAN_CREATED', player_id: $('Validate Football Plan Event').item.json.player_id, plan_id: $('Validate Football Plan Event').item.json.plan_id, correlation_id: $('Validate Football Plan Event').item.json.correlation_id, email_sent: true } }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "fc-respond",
+      "name": "Respond Plan Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1860, 320]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (FOOTBALL_PLAN_CREATED)": { "main": [[{ "node": "Validate Football Plan Event", "type": "main", "index": 0 }]] },
+    "Validate Football Plan Event": { "main": [[{ "node": "Save Football_Plan", "type": "main", "index": 0 }]] },
+    "Save Football_Plan": { "main": [[{ "node": "Email Weekly Plan to Parent", "type": "main", "index": 0 }]] },
+    "Email Weekly Plan to Parent": { "main": [[{ "node": "Respond Plan Created", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateCredsSetupCompleted": false }
+}
