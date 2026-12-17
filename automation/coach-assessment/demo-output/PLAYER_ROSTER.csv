@@ -1,0 +1,6 @@
+"Player_ID","Player_Name","Date_of_Birth","Age_Group","Team_ID","Team_Name","Assigned_Coach_ID","Assigned_Coach_Name","Parent_Name","Parent_Email","Parent_Phone","Student_Email_or_Phone","Notification_Preference","Status"
+"PLAYER-001","Test Player 1","","Pilot","TEAM-001","Pilot Team","COACH-001","Test Coach","","","","","Email","Active"
+"PLAYER-002","Test Player 2","","Pilot","TEAM-001","Pilot Team","COACH-001","Test Coach","","","","","Email","Active"
+"PLAYER-003","Test Player 3","","Pilot","TEAM-001","Pilot Team","COACH-001","Test Coach","","","","","Email","Active"
+"PLAYER-004","Test Player 4","","Pilot","TEAM-001","Pilot Team","COACH-001","Test Coach","","","","","Email","Active"
+"PLAYER-005","Test Player 5","","Pilot","TEAM-001","Pilot Team","COACH-001","Test Coach","","","","","Email","Active"

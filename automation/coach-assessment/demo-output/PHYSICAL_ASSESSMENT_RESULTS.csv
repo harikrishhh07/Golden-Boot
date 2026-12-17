@@ -1,0 +1,6 @@
+"Assessment_ID","Class_Instance_ID","Assessment_Date","Player_ID","Player_Name","Test_Name","Result_and_Unit","Coach_ID","Notes"
+"FIT-GB-TEST-001-PLAYER-001","GB-TEST-001","2026-12-17","PLAYER-001","Test Player 1","Yo-Yo Endurance Test","Level 12.3","COACH-001","Coach-entered result; protocol/unit should be consistent across tests."
+"FIT-GB-TEST-001-PLAYER-002","GB-TEST-001","2026-12-17","PLAYER-002","Test Player 2","Yo-Yo Endurance Test","Level 12.3","COACH-001","Coach-entered result; protocol/unit should be consistent across tests."
+"FIT-GB-TEST-001-PLAYER-003","GB-TEST-001","2026-12-17","PLAYER-003","Test Player 3","Illinois Agility Run","14.8 s","COACH-001","Coach-entered result; protocol/unit should be consistent across tests."
+"FIT-GB-TEST-001-PLAYER-004","GB-TEST-001","2026-12-17","PLAYER-004","Test Player 4","Standing Broad Jump","1.95 m","COACH-001","Coach-entered result; protocol/unit should be consistent across tests."
+"FIT-GB-TEST-001-PLAYER-005","GB-TEST-001","2026-12-17","PLAYER-005","Test Player 5","Yo-Yo Endurance Test","Level 12.3","COACH-001","Coach-entered result; protocol/unit should be consistent across tests."

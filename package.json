@@ -6,6 +6,7 @@
   "scripts": {
     "check": "npm --prefix backend run check && npm --prefix frontend run check",
     "test": "npm --prefix backend test",
-    "seed": "npm --prefix backend run seed"
+    "seed": "npm --prefix backend run seed",
+    "demo:coach-assessment": "node automation/coach-assessment/simulator/run-demo.cjs"
   }
 }
