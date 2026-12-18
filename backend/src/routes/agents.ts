@@ -67,6 +67,8 @@ const FIVE_NAMED_AGENTS = [
   'Class Assistant',
   'Progress Agent',
   'Football Coach',
+  'Coach Agent',
+  'Performance Agent',
 ] as const;
 
 export function createAgentsRouter(db: GoldenBootsDb, appEnv: AppEnv): Router {

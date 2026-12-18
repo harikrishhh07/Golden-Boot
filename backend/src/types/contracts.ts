@@ -3,7 +3,9 @@ export type AgentName =
   | 'Tutor Match Agent'
   | 'Class Assistant'
   | 'Progress Agent'
-  | 'Football Coach';
+  | 'Football Coach'
+  | 'Coach Agent'
+  | 'Performance Agent';
 
 export type CoreEventName =
   | 'PLAYER_PROFILE_CREATED'
@@ -12,7 +14,9 @@ export type CoreEventName =
   | 'BOOKING_CONFIRMED'
   | 'CLASS_FEEDBACK_SUBMITTED'
   | 'PROGRESS_REPORT_CREATED'
-  | 'FOOTBALL_PLAN_CREATED';
+  | 'FOOTBALL_PLAN_CREATED'
+  | 'COACH_ASSESSMENT_SUBMITTED'
+  | 'PERFORMANCE_REPORT_CREATED';
 
 export interface ApiSuccess<T> {
   ok: true;

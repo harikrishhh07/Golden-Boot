@@ -3,6 +3,7 @@ import type { AppEnv } from '../config/env.js';
 import type { GoldenBootsDb } from '../db/index.js';
 import { createAgentsRouter } from './agents.js';
 import { createBookingsRouter } from './bookings.js';
+import { createCoachAssessmentRouter } from './coachAssessment.js';
 import { createFeedbackRouter } from './feedback.js';
 import { createFootballRouter } from './football.js';
 import { healthRouter } from './health.js';
@@ -25,6 +26,7 @@ export function createApiRouter(db: GoldenBootsDb, appEnv: AppEnv): Router {
   router.use('/football', createFootballRouter(db));
   router.use('/agents', createAgentsRouter(db, appEnv));
   router.use('/webhooks', createWebhooksRouter(db, appEnv));
+  router.use('/coach-assessment', createCoachAssessmentRouter(db));
 
   return router;
 }

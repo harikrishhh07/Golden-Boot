@@ -1,6 +1,6 @@
 import type { NamedAgentStatusDto } from '../types/api';
 
-export type SquadAgentKey = 'profile' | 'tutor' | 'assistant' | 'progress' | 'coach';
+export type SquadAgentKey = 'profile' | 'tutor' | 'assistant' | 'progress' | 'coach' | 'coach-agent' | 'performance';
 
 export interface SquadAgentMetadata {
   key: SquadAgentKey;
@@ -57,6 +57,24 @@ export const SQUAD_AGENTS: readonly SquadAgentMetadata[] = [
     icon: 'sports_soccer',
     guardrail: 'Guardrail: General education only—escalates any pain or injury to parent and doctor.',
     defaultEvent: 'FOOTBALL_PLAN_CREATED',
+  },
+  {
+    key: 'coach-agent',
+    agentName: 'Coach Agent',
+    formationNumber: '6',
+    roleSubtitle: 'Academy • Class End Trigger',
+    icon: 'sports',
+    guardrail: 'Guardrail: Sends email only after class end time; duplicate trigger is blocked by idempotency key.',
+    defaultEvent: 'COACH_EMAIL_SENT',
+  },
+  {
+    key: 'performance',
+    agentName: 'Performance Agent',
+    formationNumber: '7',
+    roleSubtitle: 'Academy • Player Records',
+    icon: 'monitoring',
+    guardrail: 'Guardrail: Updates records only from validated form submissions; tampered player IDs are rejected.',
+    defaultEvent: 'PERFORMANCE_REPORT_CREATED',
   },
 ];
 

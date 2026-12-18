@@ -317,7 +317,7 @@ describe('Phase 12 — End-to-End HTTP Journey & Safety Matrix', () => {
       data: { agents: { agent_name: string; status: string }[] };
     }>(app, 'GET', '/api/agents/status');
     assert.equal(statusRes.status, 200);
-    assert.equal(statusRes.json.data.agents.length, 5);
+    assert.equal(statusRes.json.data.agents.length, 7);
     assert.ok(statusRes.json.data.agents.every((a) => a.status === 'SUCCESS'));
   });
 });

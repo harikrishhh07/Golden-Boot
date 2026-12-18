@@ -261,7 +261,9 @@ export interface NamedAgentStatusDto {
     | 'Tutor Match Agent'
     | 'Class Assistant'
     | 'Progress Agent'
-    | 'Football Coach';
+    | 'Football Coach'
+    | 'Coach Agent'
+    | 'Performance Agent';
   status: 'STARTED' | 'SUCCESS' | 'FAILED' | 'SKIPPED_DUPLICATE' | 'NEVER_RUN';
   last_run_at: string | null;
   trigger_event: string | null;
@@ -282,4 +284,54 @@ export interface AgentLogDto {
   completed_at: string;
   output_ref: string;
   error_summary: string;
+}
+
+// ---------------------------------------------------------------------------
+// Coach Assessment
+// ---------------------------------------------------------------------------
+
+export interface CoachSubmissionDto {
+  id: string;
+  class_instance_id: string;
+  class_id: string;
+  class_date: string;
+  coach_id: string;
+  coach_name: string;
+  team_id: string;
+  player_id: string;
+  player_name: string;
+  attendance_status: 'Present' | 'Absent' | 'Late' | 'Excused';
+  effort?: string;
+  discipline_focus?: string;
+  passing?: string;
+  dribbling?: string;
+  shooting?: string;
+  ball_control?: string;
+  strengths_observed?: string;
+  areas_to_improve?: string;
+  coach_comments?: string;
+  fitness_test_due?: 'Yes' | 'No';
+  fitness_test_name?: string;
+  fitness_result?: string;
+  sprint_test_due?: 'Yes' | 'No';
+  sprint_distance_m?: string;
+  sprint_time_seconds?: string;
+  technical_average: number | null;
+  received_at: string;
+}
+
+export interface CoachPlayerSummaryDto {
+  player_id: string;
+  player_name: string;
+  submissions: number;
+  latest_attendance: string;
+  latest_effort: string | null;
+  avg_technical: number | null;
+  latest_fitness: string | null;
+  latest_submission: string;
+}
+
+export interface CoachPilotPlayerDto {
+  id: string;
+  name: string;
 }

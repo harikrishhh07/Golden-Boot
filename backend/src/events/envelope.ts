@@ -11,6 +11,8 @@ export const coreEventNameSchema = z.enum([
   'CLASS_FEEDBACK_SUBMITTED',
   'PROGRESS_REPORT_CREATED',
   'FOOTBALL_PLAN_CREATED',
+  'COACH_ASSESSMENT_SUBMITTED',
+  'PERFORMANCE_REPORT_CREATED',
 ]);
 
 export type CoreEventName = z.infer<typeof coreEventNameSchema>;

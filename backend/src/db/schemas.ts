@@ -59,6 +59,8 @@ export const agentNameSchema = z.enum([
   'Class Assistant',
   'Progress Agent',
   'Football Coach',
+  'Coach Agent',
+  'Performance Agent',
   'Connectivity Test',
 ]);
 
