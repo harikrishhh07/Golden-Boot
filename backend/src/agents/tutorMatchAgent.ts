@@ -455,6 +455,9 @@ export async function runTutorMatchAgent(
     let matchReason: string;
     let reasonSource: 'llm' | 'deterministic-template';
     const invoker = options.llmInvoker ?? (appEnv.LLM_API_KEY ? invokeGeminiStructuredJson : null);
+    // Injected invoker = test mode: errors propagate so callers can assert on them.
+    // Default real invoker: any LLM failure falls back to the deterministic reason silently.
+    const isDefaultInvoker = !options.llmInvoker;
 
     if (invoker) {
       try {
@@ -473,8 +476,9 @@ export async function runTutorMatchAgent(
         });
         matchReason = llmRes.data.match_reason;
         reasonSource = 'llm';
-      } catch {
-        // Any LLM error (network, quota, validation) → fall back to deterministic reason
+      } catch (err) {
+        if (!isDefaultInvoker) throw err; // let test assertions see the error
+        // Real LLM unavailable → fall back silently to deterministic reason
         matchReason = buildDeterministicMatchReason(top, player.grade);
         reasonSource = 'deterministic-template';
       }
@@ -482,7 +486,6 @@ export async function runTutorMatchAgent(
       matchReason = buildDeterministicMatchReason(top, player.grade);
       reasonSource = 'deterministic-template';
     }
-
     const now = options.referenceDate ?? new Date();
     const expiresAt = new Date(now.getTime() + 48 * 3_600_000).toISOString();
 

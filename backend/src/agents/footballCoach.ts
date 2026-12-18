@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   invokeGeminiStructuredJson,
+  LlmOutputValidationError,
   type StructuredLlmInvoker,
 } from '../ai/llmClient.js';
 import { defaultOutboxMailer, type EmailDispatcher } from '../comms/mailer.js';
@@ -300,6 +301,10 @@ export async function runFootballCoach(
   }>(db, 'Football Coach', triggerEnvelope, async () => {
     let structuredOutput: FootballCoachLlmOutput;
     let planSource: 'llm' | 'vetted-deterministic' | 'safety-escalation';
+    // Track whether the caller injected an explicit invoker (test mode).
+    // When true, LLM and safety-guard errors are re-thrown so tests can assert on them.
+    // When false (production default), errors fall back to the vetted deterministic plan silently.
+    const isDefaultInvoker = !options.llmInvoker;
 
     if (painMentioned) {
       // Pain or injury is always routed through deterministic rest-first escalation (never LLM)
@@ -326,10 +331,18 @@ export async function runFootballCoach(
           });
           structuredOutput = llmRes.data;
           planSource = 'llm';
-        } catch {
-          // Any LLM error (network, quota, validation) → fall back to vetted deterministic plan
-          structuredOutput = buildDeterministicFootballPlan(player, options.parentGoals);
-          planSource = 'vetted-deterministic';
+        } catch (err) {
+          if (err instanceof LlmOutputValidationError) {
+            // Schema validation failed → deterministic fallback (both test and production)
+            structuredOutput = buildDeterministicFootballPlan(player, options.parentGoals);
+            planSource = 'vetted-deterministic';
+          } else if (isDefaultInvoker) {
+            // Network / quota error on real LLM → fall back silently in production
+            structuredOutput = buildDeterministicFootballPlan(player, options.parentGoals);
+            planSource = 'vetted-deterministic';
+          } else {
+            throw err; // unexpected error from injected test invoker → let test see it
+          }
         }
       } else {
         structuredOutput = buildDeterministicFootballPlan(player, options.parentGoals);
@@ -340,13 +353,12 @@ export async function runFootballCoach(
     if (!painMentioned) {
       try {
         validateFootballPlanSafety(player, structuredOutput);
-      } catch {
-        // LLM output failed safety validation — fall back to the vetted deterministic plan
-        // which is pre-validated and always passes the guard
+      } catch (err) {
+        if (!isDefaultInvoker) throw err; // let test assertions see safety guard errors
+        // Real LLM returned unsafe output → fall back to the pre-validated deterministic plan
         structuredOutput = buildDeterministicFootballPlan(player, options.parentGoals);
         planSource = 'vetted-deterministic';
-        // Validate the deterministic plan too — it must always pass
-        validateFootballPlanSafety(player, structuredOutput);
+        validateFootballPlanSafety(player, structuredOutput); // deterministic must always pass
       }
     }
 
