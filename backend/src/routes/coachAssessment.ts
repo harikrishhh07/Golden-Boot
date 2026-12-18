@@ -18,7 +18,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { createStableId } from '../db/index.js';
 import type { GoldenBootsDb } from '../db/index.js';
-import { sanitizeErrorMessage, runWithAgentLogging } from '../events/agentLogger.js';
+import { sanitizeErrorMessage } from '../events/agentLogger.js';
 import { createEventEnvelope } from '../events/envelope.js';
 import { HttpError } from '../middleware/errorHandler.js';
 
