@@ -14,6 +14,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { to: '/tutor', label: 'Tutor Dashboard', icon: 'school' },
   { to: '/control-center', label: 'Agent Control Center', icon: 'smart_toy' },
   { to: '/control-center/pitch', label: 'Matchday Agent Pitch', icon: 'stadium' },
+  { to: '/coach-assessment', label: 'Coach Assessment', icon: 'sports' },
 ];
 
 const PAGE_HEADER_META: Record<AppRoute, { title: string; subtitle: string }> = {
@@ -36,6 +37,10 @@ const PAGE_HEADER_META: Record<AppRoute, { title: string; subtitle: string }> = 
   '/control-center/pitch': {
     title: 'Matchday Agent Pitch',
     subtitle: 'Tap any squad agent on the pitch to inspect live passes, scores, and safety checks',
+  },
+  '/coach-assessment': {
+    title: 'Coach Assessment',
+    subtitle: 'Post-class assessment submissions, player performance, and Apps Script automation',
   },
 };
 

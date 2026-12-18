@@ -1,3 +1,4 @@
+import { CoachAssessmentPage } from './pages/CoachAssessmentPage';
 import { PageShell } from './components/ui/PageShell';
 import { RouterProvider } from './lib/router';
 import { useRouter } from './lib/routerContext';
@@ -21,6 +22,8 @@ function ActiveRouteView() {
       return <AgentControlCenterPage />;
     case '/control-center/pitch':
       return <AgentControlCenterPitchPage />;
+    case '/coach-assessment':
+      return <CoachAssessmentPage />;
   }
 }
 

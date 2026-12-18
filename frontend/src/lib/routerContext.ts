@@ -5,7 +5,8 @@ export type AppRoute =
   | '/parent'
   | '/tutor'
   | '/control-center'
-  | '/control-center/pitch';
+  | '/control-center/pitch'
+  | '/coach-assessment';
 
 export interface RouterContextValue {
   route: AppRoute;

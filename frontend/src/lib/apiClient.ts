@@ -204,3 +204,29 @@ export function runLocalConnectivityCheck(): Promise<unknown> {
     body: JSON.stringify({ player_id: 'PLR-SYN-001', target: 'local' }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Coach Assessment
+// ---------------------------------------------------------------------------
+
+import type {
+  CoachPilotPlayerDto,
+  CoachPlayerSummaryDto,
+  CoachSubmissionDto,
+} from '../types/api';
+
+export function fetchCoachSubmissions(): Promise<CoachSubmissionDto[]> {
+  return requestJson<CoachSubmissionDto[]>('/coach-assessment/submissions');
+}
+
+export function fetchCoachSummary(): Promise<CoachPlayerSummaryDto[]> {
+  return requestJson<CoachPlayerSummaryDto[]>('/coach-assessment/summary');
+}
+
+export function fetchPilotPlayers(): Promise<CoachPilotPlayerDto[]> {
+  return requestJson<CoachPilotPlayerDto[]>('/coach-assessment/players');
+}
+
+export function resetCoachSubmissions(): Promise<{ message: string }> {
+  return requestJson<{ message: string }>('/coach-assessment/reset', { method: 'POST' });
+}

@@ -1,6 +1,6 @@
 # Golden Boots – coach assessment pilot: end-to-end demo run
 
-Executed: 2026-12-18T04:11:27.866Z
+Executed: 2026-12-18T08:01:33.378Z
 Runtime: Apps Script Code.gs driven by the local Google-service mocks in `automation/coach-assessment/simulator/` (no network access required).
 
 The same Code.gs is deployed unchanged to script.google.com for the live
