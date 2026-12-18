@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   invokeGeminiStructuredJson,
-  LlmOutputValidationError,
   type StructuredLlmInvoker,
 } from '../ai/llmClient.js';
 import { defaultOutboxMailer, type EmailDispatcher } from '../comms/mailer.js';
@@ -327,10 +326,8 @@ export async function runFootballCoach(
           });
           structuredOutput = llmRes.data;
           planSource = 'llm';
-        } catch (error) {
-          if (!(error instanceof LlmOutputValidationError)) {
-            throw error;
-          }
+        } catch {
+          // Any LLM error (network, quota, validation) → fall back to vetted deterministic plan
           structuredOutput = buildDeterministicFootballPlan(player, options.parentGoals);
           planSource = 'vetted-deterministic';
         }
@@ -341,7 +338,16 @@ export async function runFootballCoach(
     }
 
     if (!painMentioned) {
-      validateFootballPlanSafety(player, structuredOutput);
+      try {
+        validateFootballPlanSafety(player, structuredOutput);
+      } catch {
+        // LLM output failed safety validation — fall back to the vetted deterministic plan
+        // which is pre-validated and always passes the guard
+        structuredOutput = buildDeterministicFootballPlan(player, options.parentGoals);
+        planSource = 'vetted-deterministic';
+        // Validate the deterministic plan too — it must always pass
+        validateFootballPlanSafety(player, structuredOutput);
+      }
     }
 
     const plan = await db.footballPlans.create({
@@ -386,8 +392,12 @@ export async function runFootballCoach(
 
     let n8nDispatched = false;
     if (appEnv.N8N_BASE_URL && appEnv.N8N_WEBHOOK_SECRET) {
-      await dispatchEventToN8n(appEnv, '/webhook/golden-boots/football-coach', emittedEvent);
-      n8nDispatched = true;
+      try {
+        await dispatchEventToN8n(appEnv, '/webhook/golden-boots/football-coach', emittedEvent);
+        n8nDispatched = true;
+      } catch {
+        // n8n is optional — a dispatch failure must not block the plan response
+      }
     }
 
     return {

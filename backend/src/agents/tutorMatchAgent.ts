@@ -457,21 +457,27 @@ export async function runTutorMatchAgent(
     const invoker = options.llmInvoker ?? (appEnv.LLM_API_KEY ? invokeGeminiStructuredJson : null);
 
     if (invoker) {
-      const llmRes = await invoker({
-        apiKey: appEnv.LLM_API_KEY ?? 'injected-test-key',
-        systemPrompt: TUTOR_MATCH_SYSTEM_PROMPT,
-        userPrompt: JSON.stringify({
-          tutor_display_name: top.tutor.tutor_display_name,
-          subject: top.subject,
-          grade: player.grade,
-          proposed_slot: top.slotLabel,
-          match_score: top.matchScore,
-          same_day_as_training: top.sameDayAsTraining,
-        }),
-        outputSchema: matchReasonOutputSchema,
-      });
-      matchReason = llmRes.data.match_reason;
-      reasonSource = 'llm';
+      try {
+        const llmRes = await invoker({
+          apiKey: appEnv.LLM_API_KEY ?? 'injected-test-key',
+          systemPrompt: TUTOR_MATCH_SYSTEM_PROMPT,
+          userPrompt: JSON.stringify({
+            tutor_display_name: top.tutor.tutor_display_name,
+            subject: top.subject,
+            grade: player.grade,
+            proposed_slot: top.slotLabel,
+            match_score: top.matchScore,
+            same_day_as_training: top.sameDayAsTraining,
+          }),
+          outputSchema: matchReasonOutputSchema,
+        });
+        matchReason = llmRes.data.match_reason;
+        reasonSource = 'llm';
+      } catch {
+        // Any LLM error (network, quota, validation) → fall back to deterministic reason
+        matchReason = buildDeterministicMatchReason(top, player.grade);
+        reasonSource = 'deterministic-template';
+      }
     } else {
       matchReason = buildDeterministicMatchReason(top, player.grade);
       reasonSource = 'deterministic-template';
@@ -511,8 +517,12 @@ export async function runTutorMatchAgent(
 
     let n8nDispatched = false;
     if (appEnv.N8N_BASE_URL && appEnv.N8N_WEBHOOK_SECRET) {
-      await dispatchEventToN8n(appEnv, '/webhook/golden-boots/tutor-match', emittedEvent);
-      n8nDispatched = true;
+      try {
+        await dispatchEventToN8n(appEnv, '/webhook/golden-boots/tutor-match', emittedEvent);
+        n8nDispatched = true;
+      } catch {
+        // n8n is optional — a dispatch failure must not block the offer response
+      }
     }
 
     return {

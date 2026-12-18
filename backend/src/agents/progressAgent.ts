@@ -347,8 +347,12 @@ export async function runProgressAgent(
 
     let n8nDispatched = false;
     if (appEnv.N8N_BASE_URL && appEnv.N8N_WEBHOOK_SECRET) {
-      await dispatchEventToN8n(appEnv, '/webhook/golden-boots/progress-agent', emittedEvent);
-      n8nDispatched = true;
+      try {
+        await dispatchEventToN8n(appEnv, '/webhook/golden-boots/progress-agent', emittedEvent);
+        n8nDispatched = true;
+      } catch {
+        // n8n is optional — dispatch failure must not block the progress agent response
+      }
     }
 
     return {
