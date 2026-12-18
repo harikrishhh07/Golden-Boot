@@ -810,6 +810,83 @@ function handleSubmission_(formResponse) {
 
   log_(classInstanceId, playerId, 'FORM_SUBMISSION', 'SUCCESS',
     'Assessment stored. Report: ' + reportResult.reportId, '', '');
+
+  // — Requirement: POST to Node backend dashboard (optional — set BACKEND_WEBHOOK_URL) —
+  postToBackend_(classInstanceId, values, fitnessSummary, sprintSummary, submittedAt);
+}
+
+// ---------------------------------------------------------------------------
+// BACKEND WEBHOOK  (fires after every successful submission)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST the processed submission to the Node backend so the React dashboard
+ * updates in real-time.  Silently skips when BACKEND_WEBHOOK_URL is not set.
+ *
+ * To activate:
+ *   PropertiesService.getScriptProperties()
+ *     .setProperty('BACKEND_WEBHOOK_URL', 'http://your-server:3001/api/coach-assessment/submission');
+ * or add it via Script Properties in Apps Script Project Settings.
+ */
+function postToBackend_(classInstanceId, values, fitnessSummary, sprintSummary, submittedAt) {
+  var props = PropertiesService.getScriptProperties();
+  var webhookUrl = props.getProperty('BACKEND_WEBHOOK_URL');
+  if (!webhookUrl) return;  // Not configured – skip silently
+
+  var techVals = [F.PASSING, F.DRIBBLING, F.SHOOTING, F.BALL_CONTROL]
+    .map(function (f) { return parseInt(values[f] || '', 10); })
+    .filter(function (n) { return !isNaN(n) && n >= 1 && n <= 5; });
+  var techAvg = techVals.length
+    ? Math.round((techVals.reduce(function (a, b) { return a + b; }, 0) / techVals.length) * 100) / 100
+    : null;
+
+  var payload = {
+    class_instance_id: classInstanceId,
+    class_id: values[F.CLASS_ID] || CONFIG.classId,
+    class_date: values[F.CLASS_DATE] || CONFIG.classDate,
+    coach_id: values[F.COACH_ID] || CONFIG.coachId,
+    coach_name: values[F.COACH_NAME] || CONFIG.coachName,
+    team_id: values[F.TEAM_ID] || CONFIG.teamId,
+    player_id: values[F.PLAYER_ID],
+    player_name: values[F.PLAYER_NAME],
+    attendance_status: values[F.ATTENDANCE],
+    effort: values[F.EFFORT] || null,
+    discipline_focus: values[F.DISCIPLINE] || null,
+    passing: values[F.PASSING] || null,
+    dribbling: values[F.DRIBBLING] || null,
+    shooting: values[F.SHOOTING] || null,
+    ball_control: values[F.BALL_CONTROL] || null,
+    strengths_observed: values[F.STRENGTHS] || null,
+    areas_to_improve: values[F.IMPROVEMENTS] || null,
+    coach_comments: values[F.COMMENTS] || null,
+    fitness_test_due: values[F.FITNESS_DUE] || 'No',
+    fitness_test_name: values[F.FITNESS_NAME] || null,
+    fitness_result: fitnessSummary !== 'Not scheduled' ? fitnessSummary : null,
+    sprint_test_due: values[F.SPRINT_DUE] || 'No',
+    sprint_distance_m: values[F.SPRINT_DISTANCE] || null,
+    sprint_time_seconds: values[F.SPRINT_TIME] || null,
+    submitted_at: submittedAt ? submittedAt.toISOString() : new Date().toISOString(),
+    technical_average: techAvg,
+  };
+
+  try {
+    var response = UrlFetchApp.fetch(webhookUrl, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+      followRedirects: true,
+    });
+    var code = response.getResponseCode();
+    if (code !== 200 && code !== 201) {
+      Logger.log('postToBackend_: HTTP ' + code + ' – ' + response.getContentText().slice(0, 200));
+    } else {
+      Logger.log('postToBackend_: OK (' + code + ') player=' + values[F.PLAYER_ID]);
+    }
+  } catch (err) {
+    Logger.log('postToBackend_: failed – ' + String(err));
+    // Non-fatal – workbook already updated, do not rethrow
+  }
 }
 
 // ---------------------------------------------------------------------------
