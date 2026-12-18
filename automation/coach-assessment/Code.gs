@@ -1,22 +1,56 @@
-const CONFIG = {
+/**
+ * Golden Boots Academy – Coach Assessment Pilot
+ * Google Apps Script
+ *
+ * Implements the full 10-requirement pilot from the master workbook spec:
+ *   1.  Coach Agent schedule monitoring (checkDueClasses every 5 min)
+ *   2.  Automatic trigger at scheduled class end time
+ *   3.  One reusable master Google Form (MASTER_FORM_TEMPLATE spec)
+ *   4.  Five prefilled player-specific form links
+ *   5.  One email to the assigned coach with all five links
+ *   6.  Coach submission workflow (attendance / technical / fitness / sprint / observations)
+ *   7.  Physical Assessment capture (PHYSICAL_ASSESSMENT_RESULTS + FITNESS_ASSESSMENT)
+ *   8.  Performance Agent: analyse submissions, update PLAYER_PERFORMANCE
+ *   9.  PERFORMANCE_REPORTS + FORM_TRACKER submission tracking
+ *  10.  Duplicate prevention, AUTOMATION_LOG, admin alert emails
+ *
+ * Deploy:
+ *   1. script.new → paste this file → Save
+ *   2. Run setupPilot() → approve Google Sheets / Forms / Gmail permissions
+ *   3. Run runPilotNow() → email arrives with 5 prefilled links
+ *   4. Submit each form link → check workbook tabs for results
+ */
+
+// ---------------------------------------------------------------------------
+// CONFIG
+// ---------------------------------------------------------------------------
+
+var CONFIG = {
   timezone: 'Asia/Dubai',
   classInstanceId: 'GB-TEST-001',
-  spreadsheetProperty: 'PILOT_SPREADSHEET_ID',
-  formProperty: 'PILOT_FORM_ID',
-  adminEmailProperty: 'PILOT_ADMIN_EMAIL',
+  classId: 'GB-CLASS-001',
+  classDate: '2026-12-20',      // plain string – never a Date object in seed data
+  classStartTime: '16:00',
+  classEndTime: '17:00',
+  coachId: 'COACH-001',
+  coachName: 'Test Coach',
+  teamId: 'TEAM-001',
+  teamName: 'Pilot Team',
   fitnessTestDue: 'Yes',
   sprintTestDue: 'No',
   pollMinutes: 5,
+  workbookProperty: 'GB_WORKBOOK_ID',
+  formProperty: 'GB_FORM_ID',
+  formItemIdsProperty: 'GB_FORM_ITEM_IDS',
+  adminEmailProperty: 'GB_ADMIN_EMAIL',
 };
 
-const HEADERS = {
+// ---------------------------------------------------------------------------
+// WORKBOOK SCHEMA  (tab name → header row)
+// ---------------------------------------------------------------------------
+
+var SCHEMA = {
   START_HERE: ['Item', 'Details'],
-  TEST_5_PLAYERS: [
-    'Class_Instance_ID', 'Class_ID', 'Class_Date', 'Start_Time', 'End_Time',
-    'Coach_ID', 'Coach_Name', 'Coach_Email', 'Team_ID', 'Player_ID',
-    'Player_Name', 'Prefilled_Form_Link', 'Email_Status', 'Submission_Status',
-    'Fitness_Test_Due', 'Sprint_Test_Due', 'Class_Status',
-  ],
   CLASS_SCHEDULE: [
     'Class_ID', 'Class_Name', 'Weekday', 'Start_Time', 'End_Time', 'Location',
     'Coach_ID', 'Coach_Name', 'Team_ID', 'Team_Name', 'Age_Group',
@@ -32,6 +66,12 @@ const HEADERS = {
     'Team_Name', 'Assigned_Coach_ID', 'Assigned_Coach_Name', 'Parent_Name',
     'Parent_Email', 'Parent_Phone', 'Student_Email_or_Phone',
     'Notification_Preference', 'Status',
+  ],
+  TEST_5_PLAYERS: [
+    'Class_Instance_ID', 'Class_ID', 'Class_Date', 'Start_Time', 'End_Time',
+    'Coach_ID', 'Coach_Name', 'Coach_Email', 'Team_ID', 'Player_ID',
+    'Player_Name', 'Prefilled_Form_Link', 'Email_Status', 'Submission_Status',
+    'Fitness_Test_Due', 'Sprint_Test_Due', 'Class_Status',
   ],
   ATTENDANCE: [
     'Attendance_Record_ID', 'Class_Instance_ID', 'Class_Type',
@@ -73,9 +113,9 @@ const HEADERS = {
     'Technical_Summary', 'Training_Load_Recovery_Summary', 'Match_Summary',
     'Development_Insights', 'Report_Status', 'Parent_Visible', 'Coach_Visible',
   ],
-  AUTOMATION_LOG: [
-    'Log_ID', 'Timestamp', 'Class_Instance_ID', 'Player_ID', 'Event', 'Status',
-    'Details / Error', 'Email_To', 'Form_Link',
+  PHYSICAL_ASSESSMENT_RESULTS: [
+    'Assessment_ID', 'Class_Instance_ID', 'Assessment_Date', 'Player_ID',
+    'Player_Name', 'Test_Name', 'Result_and_Unit', 'Coach_ID', 'Notes',
   ],
   FORM_TRACKER: [
     'Class_Instance_ID', 'Player_ID', 'Form_ID', 'Response_ID', 'Form_Link',
@@ -87,21 +127,17 @@ const HEADERS = {
     'Technical_Average', 'Fitness_Summary', 'Sprint_Summary',
     'Development_Insights', 'Report_ID', 'Updated_At',
   ],
-  PHYSICAL_ASSESSMENT_RESULTS: [
-    'Assessment_ID', 'Class_Instance_ID', 'Assessment_Date', 'Player_ID',
-    'Player_Name', 'Test_Name', 'Result_and_Unit', 'Coach_ID', 'Notes',
+  AUTOMATION_LOG: [
+    'Log_ID', 'Timestamp', 'Class_Instance_ID', 'Player_ID', 'Event', 'Status',
+    'Details', 'Email_To', 'Form_Link',
   ],
 };
 
-const TEST_PLAYERS = [
-  ['PLAYER-001', 'Test Player 1'],
-  ['PLAYER-002', 'Test Player 2'],
-  ['PLAYER-003', 'Test Player 3'],
-  ['PLAYER-004', 'Test Player 4'],
-  ['PLAYER-005', 'Test Player 5'],
-];
+// ---------------------------------------------------------------------------
+// FORM FIELD NAMES  (match MASTER_FORM_TEMPLATE exactly)
+// ---------------------------------------------------------------------------
 
-const FORM_FIELDS = {
+var F = {
   CLASS_ID: 'Class_ID',
   CLASS_INSTANCE_ID: 'Class_Instance_ID',
   CLASS_DATE: 'Class_Date',
@@ -131,248 +167,304 @@ const FORM_FIELDS = {
   CONFIRMATION: 'Coach_Submission_Confirmation',
 };
 
+// ---------------------------------------------------------------------------
+// PILOT FIXTURE  (5 synthetic players, one class)
+// ---------------------------------------------------------------------------
+
+var PILOT_PLAYERS = [
+  { id: 'PLAYER-001', name: 'Test Player 1' },
+  { id: 'PLAYER-002', name: 'Test Player 2' },
+  { id: 'PLAYER-003', name: 'Test Player 3' },
+  { id: 'PLAYER-004', name: 'Test Player 4' },
+  { id: 'PLAYER-005', name: 'Test Player 5' },
+];
+
+// ---------------------------------------------------------------------------
+// ENTRY POINTS
+// ---------------------------------------------------------------------------
+
+/**
+ * One-time setup: creates the pilot workbook, master form, prefilled links,
+ * seeds all tabs, and installs the time-based + form-submit triggers.
+ * Run once; safe to re-run (idempotent).
+ */
 function setupPilot() {
-  const properties = PropertiesService.getScriptProperties();
-  const adminEmail = Session.getEffectiveUser().getEmail();
+  var props = PropertiesService.getScriptProperties();
+  var adminEmail = Session.getEffectiveUser().getEmail();
   if (!adminEmail) {
-    throw new Error('Google did not provide the signed-in account email. Pilot setup stopped.');
+    throw new Error('setupPilot: could not read the signed-in account email.');
   }
-  properties.setProperty(CONFIG.adminEmailProperty, adminEmail);
+  props.setProperty(CONFIG.adminEmailProperty, adminEmail);
 
-  let spreadsheet;
-  const spreadsheetId = properties.getProperty(CONFIG.spreadsheetProperty);
-  if (spreadsheetId) {
-    spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  // Create or reuse workbook
+  var workbook;
+  var workbookId = props.getProperty(CONFIG.workbookProperty);
+  if (workbookId) {
+    workbook = SpreadsheetApp.openById(workbookId);
+    Logger.log('Reusing workbook: ' + workbook.getUrl());
   } else {
-    spreadsheet = SpreadsheetApp.create('Golden Boots - Coach Assessment Pilot');
-    properties.setProperty(CONFIG.spreadsheetProperty, spreadsheet.getId());
+    workbook = SpreadsheetApp.create('Golden Boots – Coach Assessment Pilot');
+    props.setProperty(CONFIG.workbookProperty, workbook.getId());
+    Logger.log('Created workbook: ' + workbook.getUrl());
   }
 
-  initializeWorkbook_(spreadsheet, adminEmail);
+  buildWorkbookSchema_(workbook, adminEmail);
 
-  let form;
-  const formId = properties.getProperty(CONFIG.formProperty);
+  // Create or reuse master form
+  var form;
+  var formId = props.getProperty(CONFIG.formProperty);
   if (formId) {
     form = FormApp.openById(formId);
+    Logger.log('Reusing form: ' + form.getPublishedUrl());
   } else {
     form = FormApp.create('Golden Boots – Post-Class Player Assessment');
     buildMasterForm_(form);
-    properties.setProperty(CONFIG.formProperty, form.getId());
+    props.setProperty(CONFIG.formProperty, form.getId());
+    Logger.log('Created form: ' + form.getPublishedUrl());
   }
-  form.setDestination(FormApp.DestinationType.SPREADSHEET, spreadsheet.getId());
+
+  form.setDestination(FormApp.DestinationType.SPREADSHEET, workbook.getId());
   form.setAcceptingResponses(true);
   form.setCollectEmail(false);
   form.setAllowResponseEdits(false);
 
-  preparePilotRows_(spreadsheet, form, adminEmail);
+  generatePilotLinks_(workbook, form, adminEmail);
   installTriggers_(form);
-  writeSetupLinks_(spreadsheet, form);
-  Logger.log('Pilot workbook: ' + spreadsheet.getUrl());
-  Logger.log('Master assessment form: ' + form.getPublishedUrl());
+  writeInfoTab_(workbook, form, adminEmail);
+
+  Logger.log('setupPilot complete.');
+  Logger.log('Workbook: ' + workbook.getUrl());
+  Logger.log('Form: ' + form.getPublishedUrl());
 }
 
+/**
+ * Sends the coach email immediately (bypasses the time gate).
+ * Use to demonstrate or re-test the pilot without waiting for 17:00 Dubai time.
+ */
 function runPilotNow() {
-  processClassInstance_(CONFIG.classInstanceId, true);
+  processClassEnd_(CONFIG.classInstanceId, true);
 }
 
+/**
+ * Installed as a time-based trigger every CONFIG.pollMinutes minutes.
+ * Fires the email once the real class end time has passed.
+ */
 function checkDueClasses() {
-  processClassInstance_(CONFIG.classInstanceId, false);
+  processClassEnd_(CONFIG.classInstanceId, false);
 }
 
+/**
+ * Installed as a form-submit trigger on the master assessment form.
+ * Processes each coach submission and updates the workbook.
+ */
 function onAssessmentSubmit(event) {
   if (!event || !event.response) {
-    throw new Error('Form submission event is missing its response.');
+    throw new Error('onAssessmentSubmit: missing form response in event.');
   }
-
-  const lock = LockService.getScriptLock();
+  var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    processAssessmentResponse_(event.response);
-  } catch (error) {
-    logAndAlert_(
-      CONFIG.classInstanceId,
-      '',
-      'FORM_SUBMISSION',
-      'FAILED',
-      error,
-      '',
-      '',
-    );
-    throw error;
+    handleSubmission_(event.response);
+  } catch (err) {
+    logAndAlert_(CONFIG.classInstanceId, '', 'FORM_SUBMISSION', 'FAILED', err, '', '');
+    throw err;
   } finally {
     lock.releaseLock();
   }
 }
 
-function initializeWorkbook_(spreadsheet, adminEmail) {
-  Object.keys(HEADERS).forEach(function (name) {
-    let sheet = spreadsheet.getSheetByName(name);
+// ---------------------------------------------------------------------------
+// WORKBOOK INITIALISATION
+// ---------------------------------------------------------------------------
+
+function buildWorkbookSchema_(workbook, adminEmail) {
+  Object.keys(SCHEMA).forEach(function (tabName) {
+    var sheet = workbook.getSheetByName(tabName);
     if (!sheet) {
-      if (name === 'START_HERE' && spreadsheet.getSheets().length === 1) {
-        sheet = spreadsheet.getSheets()[0];
-        sheet.setName(name);
+      // Rename the default "Sheet1" to the first tab, then insert the rest
+      if (tabName === 'START_HERE' && workbook.getSheets().length === 1) {
+        sheet = workbook.getSheets()[0];
+        sheet.setName(tabName);
       } else {
-        sheet = spreadsheet.insertSheet(name);
+        sheet = workbook.insertSheet(tabName);
       }
     }
-
-    const header = HEADERS[name];
+    var header = SCHEMA[tabName];
     if (sheet.getLastRow() === 0) {
       sheet.getRange(1, 1, 1, header.length).setValues([header]);
       sheet.setFrozenRows(1);
     } else {
-      const current = sheet.getRange(1, 1, 1, header.length).getDisplayValues()[0];
-      if (current.join('|') !== header.join('|')) {
-        throw new Error('Unexpected header row in ' + name + '. No data was overwritten.');
+      var existing = sheet.getRange(1, 1, 1, header.length).getDisplayValues()[0];
+      if (existing.join('|') !== header.join('|')) {
+        throw new Error('Header mismatch on tab "' + tabName + '". Aborting to protect data.');
       }
     }
   });
-
-  const start = spreadsheet.getSheetByName('START_HERE');
-  if (start.getLastRow() === 1) {
-    start.getRange(2, 1, 5, 2).setValues([
-      ['Purpose', 'Initial five-player coach assessment pilot; synthetic records only.'],
-      ['Timezone', CONFIG.timezone],
-      ['Schedule', 'Every five minutes; only after scheduled end time and if not cancelled.'],
-      ['Pilot class', CONFIG.classInstanceId + ' / GB-CLASS-001 / 2026-12-20 / 16:00–17:00'],
-      ['Admin alerts', adminEmail],
-    ]);
-  }
-
-  seedPilotFixture_(spreadsheet, adminEmail);
+  seedFixtureTabs_(workbook, adminEmail);
 }
 
-function seedPilotFixture_(spreadsheet, adminEmail) {
-  const classSchedule = spreadsheet.getSheetByName('CLASS_SCHEDULE');
-  if (classSchedule.getLastRow() === 1) {
-    classSchedule.appendRow([
-      'GB-CLASS-001', 'Synthetic Pilot Class', 'SUN', '16:00', '17:00',
-      'Pilot field', 'COACH-001', 'Test Coach', 'TEAM-001', 'Pilot Team',
-      'Pilot', 'Training', '2026-12-20', '2026-12-20', 'Scheduled',
-      'Synthetic test fixture',
+function seedFixtureTabs_(workbook, adminEmail) {
+  // CLASS_SCHEDULE – store all values as plain strings
+  var cs = workbook.getSheetByName('CLASS_SCHEDULE');
+  if (cs.getLastRow() === 1) {
+    cs.appendRow([
+      CONFIG.classId, 'Synthetic Pilot Class', 'SAT',
+      CONFIG.classStartTime, CONFIG.classEndTime,
+      'Pilot Field', CONFIG.coachId, CONFIG.coachName,
+      CONFIG.teamId, CONFIG.teamName,
+      'U14', 'Training',
+      CONFIG.classDate, CONFIG.classDate,
+      'Scheduled', 'Synthetic test fixture',
     ]);
   }
 
-  const schedule = spreadsheet.getSheetByName('EXTRA_CLASSES');
-  if (schedule.getLastRow() === 1) {
-    schedule.appendRow([
-      'GB-EXTRA-001', 'Synthetic Pilot Class', '2026-12-20', '16:00', '17:00',
-      'Pilot field', 'COACH-001', 'Test Coach', 'TEAM-001', 'Pilot Team',
-      'Pilot', 'Training', 'Scheduled', 'No', 'Synthetic test fixture',
+  // EXTRA_CLASSES
+  var ec = workbook.getSheetByName('EXTRA_CLASSES');
+  if (ec.getLastRow() === 1) {
+    ec.appendRow([
+      'GB-EXTRA-001', 'Synthetic Pilot Class',
+      CONFIG.classDate, CONFIG.classStartTime, CONFIG.classEndTime,
+      'Pilot Field', CONFIG.coachId, CONFIG.coachName,
+      CONFIG.teamId, CONFIG.teamName,
+      'U14', 'Training', 'Scheduled', 'No', 'Synthetic test fixture',
     ]);
   }
 
-  const roster = spreadsheet.getSheetByName('PLAYER_ROSTER');
+  // PLAYER_ROSTER
+  var roster = workbook.getSheetByName('PLAYER_ROSTER');
   if (roster.getLastRow() === 1) {
-    TEST_PLAYERS.forEach(function (player) {
+    PILOT_PLAYERS.forEach(function (p) {
       roster.appendRow([
-        player[0], player[1], '', 'Pilot', 'TEAM-001', 'Pilot Team',
-        'COACH-001', 'Test Coach', '', '', '', '', 'Email', 'Active',
+        p.id, p.name, '', 'U14',
+        CONFIG.teamId, CONFIG.teamName,
+        CONFIG.coachId, CONFIG.coachName,
+        '', '', '', '', 'Email', 'Active',
       ]);
     });
   }
 
-  const tracker = spreadsheet.getSheetByName('TEST_5_PLAYERS');
-  if (tracker.getLastRow() === 1) {
-    TEST_PLAYERS.forEach(function (player) {
-      tracker.appendRow([
-        CONFIG.classInstanceId, 'GB-CLASS-001', '2026-12-20', '16:00', '17:00',
-        'COACH-001', 'Test Coach', adminEmail, 'TEAM-001', player[0], player[1],
-        '', 'Pending', 'Pending', CONFIG.fitnessTestDue, CONFIG.sprintTestDue,
-        'Scheduled',
+  // TEST_5_PLAYERS
+  var t5 = workbook.getSheetByName('TEST_5_PLAYERS');
+  if (t5.getLastRow() === 1) {
+    PILOT_PLAYERS.forEach(function (p) {
+      t5.appendRow([
+        CONFIG.classInstanceId, CONFIG.classId,
+        CONFIG.classDate, CONFIG.classStartTime, CONFIG.classEndTime,
+        CONFIG.coachId, CONFIG.coachName, adminEmail,
+        CONFIG.teamId, p.id, p.name,
+        '', 'Pending', 'Pending',
+        CONFIG.fitnessTestDue, CONFIG.sprintTestDue, 'Scheduled',
       ]);
     });
   }
 }
+
+// ---------------------------------------------------------------------------
+// MASTER FORM  (built once from MASTER_FORM_TEMPLATE spec)
+// ---------------------------------------------------------------------------
 
 function buildMasterForm_(form) {
   form
     .setTitle('Golden Boots – Post-Class Player Assessment')
     .setDescription(
-      'Complete one submission for the player named in this form. Class and player details are prefilled. Submit one form per player. System-filled details are validated when submitted.',
+      'Complete one submission for the player named in this form. ' +
+      'Class and player details are prefilled. Submit one form per player. ' +
+      'System-filled details are validated when submitted.'
     )
-    .setConfirmationMessage('Assessment submitted. Thank you.')
+    .setConfirmationMessage('Assessment submitted. Thank you, Coach.')
     .setShowLinkToRespondAgain(false);
 
-  const items = {};
+  var items = {};
+
+  // — SYSTEM DETAILS —
   addSection_(form, 'SYSTEM DETAILS');
   [
-    FORM_FIELDS.CLASS_ID,
-    FORM_FIELDS.CLASS_INSTANCE_ID,
-    FORM_FIELDS.CLASS_DATE,
-    FORM_FIELDS.CLASS_START_TIME,
-    FORM_FIELDS.CLASS_END_TIME,
-    FORM_FIELDS.COACH_ID,
-    FORM_FIELDS.COACH_NAME,
-    FORM_FIELDS.TEAM_ID,
-    FORM_FIELDS.PLAYER_ID,
-    FORM_FIELDS.PLAYER_NAME,
-  ].forEach(function (title) {
-    items[title] = form.addTextItem()
-      .setTitle(title)
+    F.CLASS_ID, F.CLASS_INSTANCE_ID, F.CLASS_DATE,
+    F.CLASS_START_TIME, F.CLASS_END_TIME,
+    F.COACH_ID, F.COACH_NAME, F.TEAM_ID,
+    F.PLAYER_ID, F.PLAYER_NAME,
+  ].forEach(function (label) {
+    items[label] = form.addTextItem()
+      .setTitle(label)
       .setRequired(true)
-      .setHelpText('System-filled. Do not edit; values are validated on submission.');
+      .setHelpText('System-prefilled. Do not edit – values are validated on submission.');
   });
 
+  // — ATTENDANCE —
   addSection_(form, 'ATTENDANCE');
-  items[FORM_FIELDS.ATTENDANCE] = form.addListItem()
-    .setTitle(FORM_FIELDS.ATTENDANCE)
+  items[F.ATTENDANCE] = form.addListItem()
+    .setTitle(F.ATTENDANCE)
     .setChoiceValues(['Present', 'Absent', 'Late', 'Excused'])
     .setRequired(true);
 
+  // — SESSION ASSESSMENT —
   addSection_(form, 'SESSION ASSESSMENT');
-  items[FORM_FIELDS.EFFORT] = addScale_(form, FORM_FIELDS.EFFORT, true, 'Very low', 'Excellent');
-  items[FORM_FIELDS.DISCIPLINE] = addScale_(
-    form, FORM_FIELDS.DISCIPLINE, false, 'Needs improvement', 'Excellent',
-  );
+  items[F.EFFORT] = addScale_(form, F.EFFORT, true,
+    '1 = Very low effort', '5 = Excellent effort');
+  items[F.DISCIPLINE] = addScale_(form, F.DISCIPLINE, false,
+    '1 = Needs improvement', '5 = Excellent focus');
 
+  // — TECHNICAL SKILLS —
   addSection_(form, 'TECHNICAL SKILLS');
-  [FORM_FIELDS.PASSING, FORM_FIELDS.DRIBBLING, FORM_FIELDS.SHOOTING, FORM_FIELDS.BALL_CONTROL]
-    .forEach(function (title) {
-      items[title] = addScale_(form, title, false, 'Needs improvement', 'Excellent');
-    });
+  [F.PASSING, F.DRIBBLING, F.SHOOTING, F.BALL_CONTROL].forEach(function (label) {
+    items[label] = addScale_(form, label, false,
+      '1 = Needs improvement', '5 = Excellent');
+  });
 
+  // — COACH OBSERVATIONS —
   addSection_(form, 'COACH OBSERVATIONS');
-  [FORM_FIELDS.STRENGTHS, FORM_FIELDS.IMPROVEMENTS, FORM_FIELDS.COMMENTS]
-    .forEach(function (title) {
-      items[title] = form.addParagraphTextItem().setTitle(title).setRequired(false);
-    });
+  [F.STRENGTHS, F.IMPROVEMENTS, F.COMMENTS].forEach(function (label) {
+    items[label] = form.addParagraphTextItem()
+      .setTitle(label)
+      .setRequired(false);
+  });
 
+  // — PERIODIC FITNESS TEST —
   addSection_(form, 'PERIODIC FITNESS TEST');
-  items[FORM_FIELDS.FITNESS_DUE] = addYesNo_(form, FORM_FIELDS.FITNESS_DUE);
-  items[FORM_FIELDS.FITNESS_NAME] = form.addTextItem()
-    .setTitle(FORM_FIELDS.FITNESS_NAME)
-    .setHelpText('Complete only when Fitness_Test_Due is Yes; include the test protocol.')
-    .setRequired(false);
-  items[FORM_FIELDS.FITNESS_RESULT] = form.addTextItem()
-    .setTitle(FORM_FIELDS.FITNESS_RESULT)
-    .setHelpText('Enter the result and unit. Required by the workflow when fitness is due.')
-    .setRequired(false);
+  items[F.FITNESS_DUE] = form.addListItem()
+    .setTitle(F.FITNESS_DUE)
+    .setChoiceValues(['Yes', 'No'])
+    .setRequired(true)
+    .setHelpText('System-prefilled. Complete the fields below only when this is Yes.');
+  items[F.FITNESS_NAME] = form.addTextItem()
+    .setTitle(F.FITNESS_NAME)
+    .setRequired(false)
+    .setHelpText('Required when Fitness_Test_Due = Yes. Use the academy-approved test name.');
+  items[F.FITNESS_RESULT] = form.addTextItem()
+    .setTitle(F.FITNESS_RESULT)
+    .setRequired(false)
+    .setHelpText('Required when Fitness_Test_Due = Yes. Include the result value and unit.');
 
+  // — PERIODIC SPRINT TEST —
   addSection_(form, 'PERIODIC SPRINT TEST');
-  items[FORM_FIELDS.SPRINT_DUE] = addYesNo_(form, FORM_FIELDS.SPRINT_DUE);
-  items[FORM_FIELDS.SPRINT_DISTANCE] = form.addTextItem()
-    .setTitle(FORM_FIELDS.SPRINT_DISTANCE)
-    .setHelpText('Enter distance in metres only when Sprint_Test_Due is Yes.')
-    .setRequired(false);
-  items[FORM_FIELDS.SPRINT_TIME] = form.addTextItem()
-    .setTitle(FORM_FIELDS.SPRINT_TIME)
-    .setHelpText('Enter time in seconds only when Sprint_Test_Due is Yes.')
-    .setRequired(false);
+  items[F.SPRINT_DUE] = form.addListItem()
+    .setTitle(F.SPRINT_DUE)
+    .setChoiceValues(['Yes', 'No'])
+    .setRequired(true)
+    .setHelpText('System-prefilled. Complete the fields below only when this is Yes.');
+  items[F.SPRINT_DISTANCE] = form.addTextItem()
+    .setTitle(F.SPRINT_DISTANCE)
+    .setRequired(false)
+    .setHelpText('Required when Sprint_Test_Due = Yes. Enter distance in metres (e.g. 10, 20).');
+  items[F.SPRINT_TIME] = form.addTextItem()
+    .setTitle(F.SPRINT_TIME)
+    .setRequired(false)
+    .setHelpText('Required when Sprint_Test_Due = Yes. Enter time in seconds.');
 
+  // — SUBMISSION —
   addSection_(form, 'SUBMISSION');
-  items[FORM_FIELDS.CONFIRMATION] = form.addCheckboxItem()
-    .setTitle(FORM_FIELDS.CONFIRMATION)
+  items[F.CONFIRMATION] = form.addCheckboxItem()
+    .setTitle(F.CONFIRMATION)
     .setChoiceValues(['I confirm this assessment is accurate to the best of my observation.'])
     .setRequired(true);
 
+  // Persist item IDs so prefill URL generation is reliable
+  var idMap = {};
+  Object.keys(items).forEach(function (key) {
+    idMap[key] = items[key].getId();
+  });
   PropertiesService.getScriptProperties()
-    .setProperty('FORM_ITEM_IDS', JSON.stringify(
-      Object.keys(items).reduce(function (result, key) {
-        result[key] = items[key].getId();
-        return result;
-      }, {}),
-    ));
+    .setProperty(CONFIG.formItemIdsProperty, JSON.stringify(idMap));
 }
 
 function addSection_(form, title) {
@@ -387,568 +479,724 @@ function addScale_(form, title, required, lowLabel, highLabel) {
     .setRequired(required);
 }
 
-function addYesNo_(form, title) {
-  return form.addListItem()
-    .setTitle(title)
-    .setChoiceValues(['Yes', 'No'])
-    .setRequired(true);
-}
+// ---------------------------------------------------------------------------
+// PREFILLED LINK GENERATION
+// ---------------------------------------------------------------------------
 
-function preparePilotRows_(spreadsheet, form, adminEmail) {
-  const tracker = spreadsheet.getSheetByName('TEST_5_PLAYERS');
-  const itemIds = JSON.parse(
-    PropertiesService.getScriptProperties().getProperty('FORM_ITEM_IDS') || '{}',
-  );
-  const items = form.getItems().reduce(function (result, item) {
-    result[item.getId()] = item;
-    return result;
-  }, {});
-  const rows = tracker.getDataRange().getValues();
+function generatePilotLinks_(workbook, form, adminEmail) {
+  var t5 = workbook.getSheetByName('TEST_5_PLAYERS');
+  var rows = t5.getDataRange().getValues();
   if (rows.length !== 6) {
-    throw new Error('Pilot setup requires exactly five TEST_5_PLAYERS rows.');
+    throw new Error('generatePilotLinks_: expected exactly 5 data rows in TEST_5_PLAYERS.');
   }
 
-  rows.slice(1).forEach(function (row, index) {
-    const playerId = String(row[9] || '');
-    const playerName = String(row[10] || '');
+  var idMap = JSON.parse(
+    PropertiesService.getScriptProperties().getProperty(CONFIG.formItemIdsProperty) || '{}'
+  );
+  var formItems = {};
+  form.getItems().forEach(function (item) {
+    formItems[item.getId()] = item;
+  });
+
+  rows.slice(1).forEach(function (row, i) {
+    var playerId = String(row[9] || '');
+    var playerName = String(row[10] || '');
     if (!playerId || !playerName) {
-      throw new Error('Missing player ID or name on pilot row ' + (index + 2));
+      throw new Error('generatePilotLinks_: missing player ID or name on row ' + (i + 2));
     }
-    const data = {
-      Class_ID: row[1],
-      Class_Instance_ID: row[0],
-      Class_Date: row[2],
-      Class_Start_Time: row[3],
-      Class_End_Time: row[4],
-      Coach_ID: row[5],
-      Coach_Name: row[6],
-      Team_ID: row[8],
-      Player_ID: playerId,
-      Player_Name: playerName,
-      Fitness_Test_Due: row[14],
-      Sprint_Test_Due: row[15],
-    };
-    const response = form.createResponse();
-    Object.keys(data).forEach(function (title) {
-      const id = itemIds[title];
-      const item = id ? items[id] : findFormItem_(form, title);
+
+    // Values to prefill – all stored as plain strings
+    var prefillData = {};
+    prefillData[F.CLASS_ID] = safeStr_(row[1]);
+    prefillData[F.CLASS_INSTANCE_ID] = safeStr_(row[0]);
+    prefillData[F.CLASS_DATE] = formatSheetDate_(row[2]);
+    prefillData[F.CLASS_START_TIME] = formatSheetTime_(row[3]);
+    prefillData[F.CLASS_END_TIME] = formatSheetTime_(row[4]);
+    prefillData[F.COACH_ID] = safeStr_(row[5]);
+    prefillData[F.COACH_NAME] = safeStr_(row[6]);
+    prefillData[F.TEAM_ID] = safeStr_(row[8]);
+    prefillData[F.PLAYER_ID] = playerId;
+    prefillData[F.PLAYER_NAME] = playerName;
+    prefillData[F.FITNESS_DUE] = safeStr_(row[14]);
+    prefillData[F.SPRINT_DUE] = safeStr_(row[15]);
+
+    var response = form.createResponse();
+    Object.keys(prefillData).forEach(function (fieldName) {
+      var itemId = idMap[fieldName];
+      var item = itemId ? formItems[itemId] : findItemByTitle_(form, fieldName);
       if (!item) {
-        throw new Error('Missing form question: ' + title);
+        throw new Error('generatePilotLinks_: form question not found: ' + fieldName);
       }
-      const value = String(data[title] || '');
-      const responseItem = item.getType() === FormApp.ItemType.LIST
-        ? item.asListItem().createResponse(value)
-        : item.asTextItem().createResponse(value);
-      response.withItemResponse(responseItem);
+      var val = prefillData[fieldName];
+      var itemResponse = item.getType() === FormApp.ItemType.LIST
+        ? item.asListItem().createResponse(val)
+        : item.asTextItem().createResponse(val);
+      response.withItemResponse(itemResponse);
     });
 
-    const link = response.toPrefilledUrl();
-    tracker.getRange(index + 2, 8).setValue(adminEmail);
-    tracker.getRange(index + 2, 12).setValue(link);
-    upsertTracker_(spreadsheet, data.Class_Instance_ID, playerId, form.getId(), link);
+    var link = response.toPrefilledUrl();
+    t5.getRange(i + 2, 8).setValue(adminEmail);   // Coach_Email column
+    t5.getRange(i + 2, 12).setValue(link);          // Prefilled_Form_Link column
+    upsertFormTracker_(workbook, safeStr_(row[0]), playerId, form.getId(), link);
   });
 }
 
-function findFormItem_(form, title) {
-  return form.getItems().filter(function (item) {
+function findItemByTitle_(form, title) {
+  var found = form.getItems().filter(function (item) {
     return item.getTitle() === title;
-  })[0] || null;
+  });
+  return found.length > 0 ? found[0] : null;
 }
+
+// ---------------------------------------------------------------------------
+// TRIGGERS
+// ---------------------------------------------------------------------------
 
 function installTriggers_(form) {
-  ScriptApp.getProjectTriggers().forEach(function (trigger) {
-    if (['checkDueClasses', 'onAssessmentSubmit'].indexOf(trigger.getHandlerFunction()) >= 0) {
-      ScriptApp.deleteTrigger(trigger);
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (['checkDueClasses', 'onAssessmentSubmit'].indexOf(t.getHandlerFunction()) >= 0) {
+      ScriptApp.deleteTrigger(t);
     }
   });
-  ScriptApp.newTrigger('checkDueClasses').timeBased().everyMinutes(CONFIG.pollMinutes).create();
-  ScriptApp.newTrigger('onAssessmentSubmit').forForm(form).onFormSubmit().create();
+  ScriptApp.newTrigger('checkDueClasses')
+    .timeBased().everyMinutes(CONFIG.pollMinutes).create();
+  ScriptApp.newTrigger('onAssessmentSubmit')
+    .forForm(form).onFormSubmit().create();
+  Logger.log('Triggers installed: checkDueClasses (every ' +
+    CONFIG.pollMinutes + ' min) + onAssessmentSubmit.');
 }
 
-function writeSetupLinks_(spreadsheet, form) {
-  const sheet = spreadsheet.getSheetByName('START_HERE');
-  const rows = [
-    ['Pilot workbook URL', spreadsheet.getUrl()],
-    ['Reusable master form URL', form.getPublishedUrl()],
-    ['Form editor URL', form.getEditUrl()],
-  ];
-  sheet.getRange(7, 1, rows.length, 2).setValues(rows);
-}
+// ---------------------------------------------------------------------------
+// COACH AGENT – CLASS END DETECTION & EMAIL (Requirement 1–5)
+// ---------------------------------------------------------------------------
 
-function processClassInstance_(classInstanceId, simulateEnd) {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) {
-    return;
-  }
+function processClassEnd_(classInstanceId, simulateEnd) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) { return; }
   try {
-    const spreadsheet = getPilotSpreadsheet_();
-    const sheet = spreadsheet.getSheetByName('TEST_5_PLAYERS');
-    const allRows = sheet.getDataRange().getValues();
-    const rows = allRows.slice(1).filter(function (row) {
-      return String(row[0]) === classInstanceId;
+    var workbook = getWorkbook_();
+    var t5 = workbook.getSheetByName('TEST_5_PLAYERS');
+    var allRows = t5.getDataRange().getValues();
+    var playerRows = allRows.slice(1).filter(function (r) {
+      return String(r[0]) === classInstanceId;
     });
 
-    if (rows.length !== 5) {
-      throw new Error('Expected exactly five players for class ' + classInstanceId);
+    if (playerRows.length !== 5) {
+      throw new Error('processClassEnd_: expected 5 players for ' +
+        classInstanceId + ', found ' + playerRows.length);
     }
-    const first = rows[0];
-    const status = String(first[16] || 'Scheduled').toLowerCase();
-    const classSchedule = spreadsheet.getSheetByName('CLASS_SCHEDULE')
-      .getDataRange().getValues()
-      .slice(1)
-      .filter(function (row) { return String(row[0]) === String(first[1]); })[0];
-    if (!classSchedule) {
-      throw new Error('Class is missing from CLASS_SCHEDULE: ' + first[1]);
+
+    var first = playerRows[0];
+
+    // Check class is not cancelled
+    var classRow = getClassScheduleRow_(workbook, safeStr_(first[1]));
+    if (!classRow) {
+      throw new Error('processClassEnd_: class not found in CLASS_SCHEDULE: ' + first[1]);
     }
-    const scheduleStatus = String(classSchedule[14] || '').toLowerCase();
-    if (status === 'cancelled' || status === 'canceled' ||
-        scheduleStatus === 'cancelled' || scheduleStatus === 'canceled') {
-      logAndAlert_(classInstanceId, '', 'CLASS_END_TRIGGER', 'SKIPPED_CANCELLED',
-        'Class is cancelled; no email was sent.', '', '');
+    var rowStatus = String(first[16] || 'Scheduled').toLowerCase();
+    var schedStatus = String(classRow[14] || '').toLowerCase();
+    if (rowStatus === 'cancelled' || rowStatus === 'canceled' ||
+        schedStatus === 'cancelled' || schedStatus === 'canceled') {
+      log_(classInstanceId, '', 'CLASS_END_TRIGGER', 'SKIPPED_CANCELLED',
+        'Class is cancelled; email not sent.', '', '');
       return;
     }
 
-    const emailStatuses = rows.map(function (row) {
-      return String(row[12] || 'Pending').toUpperCase();
+    // Duplicate prevention
+    var emailStatuses = playerRows.map(function (r) {
+      return String(r[12] || 'Pending').toUpperCase();
     });
-    if (emailStatuses.every(function (value) { return value === 'SENT'; })) {
-      logEvent_(classInstanceId, '', 'CLASS_END_TRIGGER', 'SKIPPED_DUPLICATE',
-        'Assessment email already sent for this class.', first[7], '');
+    if (emailStatuses.every(function (s) { return s === 'SENT'; })) {
+      log_(classInstanceId, '', 'CLASS_END_TRIGGER', 'SKIPPED_DUPLICATE',
+        'Email already sent for this class instance.', first[7], '');
       return;
     }
-    if (emailStatuses.some(function (value) { return value === 'SENDING' || value === 'SENT'; })) {
+    if (emailStatuses.some(function (s) { return s === 'SENDING' || s === 'SENT'; })) {
       logAndAlert_(classInstanceId, '', 'CLASS_END_TRIGGER', 'REQUIRES_ADMIN_REVIEW',
-        'Email status is partial or indeterminate. Automatic resend blocked.', first[7], '');
+        'Partial or indeterminate email status. Resend blocked.', first[7], '');
       return;
     }
 
-    const classEnd = parseLocalDateTime_(first[2], first[4]);
-    if (!simulateEnd && new Date().getTime() < classEnd.getTime()) {
-      return;
+    // Time gate (bypassed when simulateEnd = true)
+    if (!simulateEnd) {
+      var classEndDt = parseClassDateTime_(formatSheetDate_(first[2]), formatSheetTime_(first[4]));
+      if (new Date().getTime() < classEndDt.getTime()) { return; }
     }
 
-    const form = FormApp.openById(
-      PropertiesService.getScriptProperties().getProperty(CONFIG.formProperty),
-    );
-    const recipient = String(first[7] || '');
-    if (!isValidEmail_(recipient) || recipient.toLowerCase() === 'coach@example.com') {
-      throw new Error('A real pilot recipient is required; the template placeholder is not allowed.');
+    // Build email
+    var formId = PropertiesService.getScriptProperties().getProperty(CONFIG.formProperty);
+    var recipient = String(first[7] || '');
+    if (!isValidEmail_(recipient)) {
+      throw new Error('processClassEnd_: invalid or missing coach email: ' + recipient);
     }
-    const links = rows.map(function (row, index) {
-      if (!row[11]) {
-        throw new Error('Missing prefilled form link for ' + row[9]);
+
+    var classDate = formatSheetDate_(first[2]);
+    var classStart = formatSheetTime_(first[3]);
+    var classEnd = formatSheetTime_(first[4]);
+    var coachName = String(first[6] || 'Coach');
+    var teamName = String(classRow[9] || CONFIG.teamName);
+    var className = String(classRow[1] || CONFIG.classId);
+
+    var linkLines = playerRows.map(function (r, idx) {
+      if (!r[11]) {
+        throw new Error('processClassEnd_: missing prefilled link for ' + r[9]);
       }
-      return 'Player ' + (index + 1) + ' – ' + row[10] + '\n' + row[11];
+      return 'Player ' + (idx + 1) + ' – ' + String(r[10]) + '\n' + String(r[11]);
     });
-    const subject = 'Golden Boots | Post-class assessment required | ' + first[2] +
-      ' | ' + classSchedule[9];
-    const body = [
-      'Hello ' + first[6] + ',',
+
+    var subject = 'Golden Boots | Post-class assessment required | ' +
+      classDate + ' | ' + teamName;
+
+    var body = [
+      'Hello ' + coachName + ',',
       '',
       'The scheduled class has ended. Please complete the assessment form for each player below.',
       '',
-      'Class: ' + classSchedule[1],
-      'Date: ' + first[2],
-      'Time: ' + first[3] + '–' + first[4] + ' (' + CONFIG.timezone + ')',
-      'Team: ' + classSchedule[9],
+      'Class: ' + className,
+      'Date: ' + classDate,
+      'Time: ' + classStart + '–' + classEnd + ' (' + CONFIG.timezone + ')',
+      'Team: ' + teamName,
       '',
-    ].concat(links).concat([
+    ].concat(linkLines).concat([
       '',
-      'Please submit one form for each player. The class and player details are already prefilled. ' +
-      'Complete only the assessment fields relevant to this session. Fitness and sprint test fields ' +
-      'should be completed only when scheduled.',
+      'Please submit one form per player. Class and player details are already prefilled.',
+      'Complete only the assessment fields relevant to this session.',
+      'Fitness and sprint test fields should be filled only when scheduled.',
       '',
       'Thank you,',
       'Golden Boots Academy',
     ]).join('\n');
 
-    rows.forEach(function (_row, index) {
-      sheet.getRange(index + 2, 13).setValue('SENDING');
+    // Mark SENDING before attempting delivery
+    playerRows.forEach(function (_, idx) {
+      t5.getRange(idx + 2, 13).setValue('SENDING');
     });
-    logEvent_(classInstanceId, '', 'COACH_ASSESSMENT_EMAIL', 'SENDING',
-      'One email with five player-specific form links.', recipient, '');
+    log_(classInstanceId, '', 'COACH_EMAIL', 'SENDING',
+      'Sending one email with 5 prefilled form links.', recipient, '');
 
+    // Send email
     try {
       MailApp.sendEmail({ to: recipient, subject: subject, body: body });
-    } catch (error) {
-      rows.forEach(function (_row, index) {
-        sheet.getRange(index + 2, 13).setValue('Failed');
+    } catch (err) {
+      playerRows.forEach(function (_, idx) {
+        t5.getRange(idx + 2, 13).setValue('Failed');
       });
-      logAndAlert_(classInstanceId, '', 'COACH_ASSESSMENT_EMAIL', 'FAILED',
-        error, recipient, '');
-      throw error;
+      logAndAlert_(classInstanceId, '', 'COACH_EMAIL', 'FAILED', err, recipient, '');
+      throw err;
     }
 
-    rows.forEach(function (row, index) {
-      sheet.getRange(index + 2, 13).setValue('Sent');
-      sheet.getRange(index + 2, 17).setValue('Completed');
-      updateTrackerEmailStatus_(spreadsheet, classInstanceId, String(row[9]), 'Sent');
-      logEvent_(classInstanceId, String(row[9]), 'COACH_ASSESSMENT_LINK',
-        'SENT', 'Included in the single class email.', recipient, String(row[11]));
+    // Mark SENT
+    playerRows.forEach(function (r, idx) {
+      t5.getRange(idx + 2, 13).setValue('Sent');
+      t5.getRange(idx + 2, 17).setValue('Completed');
+      updateTrackerEmailStatus_(workbook, classInstanceId, String(r[9]), 'Sent');
+      log_(classInstanceId, String(r[9]), 'COACH_EMAIL_LINK',
+        'SENT', 'Included in class email.', recipient, String(r[11]));
     });
-    const scheduleSheet = spreadsheet.getSheetByName('CLASS_SCHEDULE');
-    const scheduleRows = scheduleSheet.getDataRange().getValues();
-    const scheduleIndex = scheduleRows.findIndex(function (row, index) {
-      return index > 0 && String(row[0]) === String(first[1]);
+
+    // Mark CLASS_SCHEDULE row as Completed
+    var csSheet = workbook.getSheetByName('CLASS_SCHEDULE');
+    var csRows = csSheet.getDataRange().getValues();
+    var csIdx = csRows.findIndex(function (r, i) {
+      return i > 0 && String(r[0]) === String(first[1]);
     });
-    if (scheduleIndex > 0) {
-      scheduleSheet.getRange(scheduleIndex + 1, 15).setValue('Completed');
+    if (csIdx > 0) {
+      csSheet.getRange(csIdx + 1, 15).setValue('Completed');
     }
-    logEvent_(classInstanceId, '', 'COACH_ASSESSMENT_EMAIL', 'SENT',
-      'One email sent with five prefilled links.', recipient, form.getPublishedUrl());
-  } catch (error) {
-    if (String(error).indexOf('placeholder') >= 0) {
-      logAndAlert_(classInstanceId, '', 'CLASS_END_TRIGGER', 'FAILED',
-        error, '', '');
-    } else if (String(error).indexOf('expected exactly five') >= 0) {
-      logAndAlert_(classInstanceId, '', 'CLASS_END_TRIGGER', 'FAILED',
-        error, '', '');
-    }
-    throw error;
+
+    log_(classInstanceId, '', 'COACH_EMAIL', 'SENT',
+      'Email sent with 5 prefilled links.', recipient,
+      'https://docs.google.com/forms/d/' + formId);
+
+  } catch (err) {
+    logAndAlert_(classInstanceId, '', 'CLASS_END_TRIGGER', 'FAILED', err, '', '');
+    throw err;
   } finally {
     lock.releaseLock();
   }
 }
 
-function processAssessmentResponse_(formResponse) {
-  const spreadsheet = getPilotSpreadsheet_();
-  const values = formResponse.getItemResponses().reduce(function (result, itemResponse) {
-    const response = itemResponse.getResponse();
-    result[itemResponse.getItem().getTitle()] = Array.isArray(response)
-      ? response.join(', ')
-      : String(response == null ? '' : response).trim();
-    return result;
-  }, {});
+// ---------------------------------------------------------------------------
+// COACH SUBMISSION HANDLER (Requirements 6–9)
+// ---------------------------------------------------------------------------
 
-  const classInstanceId = values[FORM_FIELDS.CLASS_INSTANCE_ID] || '';
-  const playerId = values[FORM_FIELDS.PLAYER_ID] || '';
-  const playerRow = findPilotRow_(spreadsheet, classInstanceId, playerId);
-  if (!playerRow) {
-    throw new Error('Submission does not match an assigned pilot player and class.');
+function handleSubmission_(formResponse) {
+  var workbook = getWorkbook_();
+  var values = {};
+  formResponse.getItemResponses().forEach(function (ir) {
+    var val = ir.getResponse();
+    values[ir.getItem().getTitle()] = Array.isArray(val)
+      ? val.join(', ')
+      : String(val == null ? '' : val).trim();
+  });
+
+  var classInstanceId = values[F.CLASS_INSTANCE_ID] || '';
+  var playerId = values[F.PLAYER_ID] || '';
+
+  // Validate the submission maps to a known pilot player
+  var pilotRow = findPilotRow_(workbook, classInstanceId, playerId);
+  if (!pilotRow) {
+    throw new Error('handleSubmission_: no matching pilot row for ' +
+      classInstanceId + ' / ' + playerId);
   }
 
-  const tracker = getTrackerRow_(spreadsheet, classInstanceId, playerId);
+  // Duplicate prevention
+  var tracker = getTrackerRow_(workbook, classInstanceId, playerId);
   if (!tracker) {
-    throw new Error('Submission tracker row is missing for ' + playerId);
+    throw new Error('handleSubmission_: FORM_TRACKER row missing for ' + playerId);
   }
   if (String(tracker[6]).toUpperCase() === 'SUBMITTED') {
-    logEvent_(classInstanceId, playerId, 'FORM_SUBMISSION', 'SKIPPED_DUPLICATE',
-      'A valid response was already processed for this player and class.', '', '');
+    log_(classInstanceId, playerId, 'FORM_SUBMISSION', 'SKIPPED_DUPLICATE',
+      'Response already processed for this player and class.', '', '');
     return;
   }
 
-  validateSubmission_(values, playerRow);
-  const responseId = formResponse.getId();
-  const submittedAt = formResponse.getTimestamp();
-  const date = Utilities.formatDate(submittedAt, CONFIG.timezone, 'yyyy-MM-dd');
-  const notes = [
-    values[FORM_FIELDS.STRENGTHS] ? 'Strengths: ' + values[FORM_FIELDS.STRENGTHS] : '',
-    values[FORM_FIELDS.IMPROVEMENTS] ? 'Areas to improve: ' + values[FORM_FIELDS.IMPROVEMENTS] : '',
-    values[FORM_FIELDS.COMMENTS] ? 'Coach comments: ' + values[FORM_FIELDS.COMMENTS] : '',
+  validateSubmission_(values, pilotRow);
+
+  var submittedAt = formResponse.getTimestamp();
+  var assessDate = Utilities.formatDate(submittedAt, CONFIG.timezone, 'yyyy-MM-dd');
+  var responseId = formResponse.getId();
+
+  // Build session notes
+  var notes = [
+    values[F.STRENGTHS]    ? 'Strengths: ' + values[F.STRENGTHS]        : '',
+    values[F.IMPROVEMENTS] ? 'To improve: ' + values[F.IMPROVEMENTS]    : '',
+    values[F.COMMENTS]     ? 'Comments: ' + values[F.COMMENTS]           : '',
   ].filter(Boolean).join(' | ');
 
-  appendOnce_(spreadsheet.getSheetByName('ATTENDANCE'),
+  // — Requirement 6a: Attendance —
+  appendOnce_(workbook.getSheetByName('ATTENDANCE'),
     'ATT-' + classInstanceId + '-' + playerId, [
       'ATT-' + classInstanceId + '-' + playerId,
-      classInstanceId, 'Extra', values[FORM_FIELDS.CLASS_ID], date,
-      values[FORM_FIELDS.COACH_ID], values[FORM_FIELDS.TEAM_ID], playerId,
-      values[FORM_FIELDS.PLAYER_NAME], values[FORM_FIELDS.ATTENDANCE],
-      'Completed', notes, submittedAt.toISOString(),
+      classInstanceId, 'Scheduled', values[F.CLASS_ID], assessDate,
+      values[F.COACH_ID], values[F.TEAM_ID],
+      playerId, values[F.PLAYER_NAME],
+      values[F.ATTENDANCE], 'Completed', notes,
+      submittedAt.toISOString(),
     ]);
 
-  const technical = [
-    values[FORM_FIELDS.PASSING],
-    '', values[FORM_FIELDS.BALL_CONTROL],
-    values[FORM_FIELDS.DRIBBLING],
-    values[FORM_FIELDS.SHOOTING],
-    '', '', '1–5; coach-observed', values[FORM_FIELDS.COACH_ID], notes,
-  ];
-  const technicalId = 'TECH-' + classInstanceId + '-' + playerId;
-  appendOnce_(spreadsheet.getSheetByName('TECHNICAL_ASSESSMENT'), technicalId, [
-    technicalId, classInstanceId, date, playerId, values[FORM_FIELDS.PLAYER_NAME],
-  ].concat(technical));
+  // — Requirement 6b: Technical Assessment —
+  var techId = 'TECH-' + classInstanceId + '-' + playerId;
+  appendOnce_(workbook.getSheetByName('TECHNICAL_ASSESSMENT'), techId, [
+    techId, classInstanceId, assessDate,
+    playerId, values[F.PLAYER_NAME],
+    values[F.PASSING] || '',
+    '',                              // First_Touch (not in form)
+    values[F.BALL_CONTROL] || '',
+    values[F.DRIBBLING] || '',
+    values[F.SHOOTING] || '',
+    '',                              // Tackling (not in form)
+    '',                              // Other_Skill
+    '1–5 coach-observed scale',
+    values[F.COACH_ID], notes,
+  ]);
 
-  const fitnessSummary = recordFitness_(spreadsheet, values, playerId, date);
-  const sprintSummary = recordSprint_(spreadsheet, values, playerId, date);
-  const report = runPerformanceAgent_(
-    spreadsheet, values, playerId, classInstanceId, date, fitnessSummary, sprintSummary,
+  // — Requirements 6c / 7: Physical Assessment —
+  var fitnessSummary = recordFitness_(workbook, values, playerId, assessDate);
+  var sprintSummary = recordSprint_(workbook, values, playerId, assessDate);
+
+  // — Requirement 8: Performance Agent —
+  var reportResult = runPerformanceAgent_(
+    workbook, values, playerId, classInstanceId, assessDate, fitnessSummary, sprintSummary
   );
 
-  const rowNumber = Number(tracker[8]);
-  spreadsheet.getSheetByName('FORM_TRACKER').getRange(rowNumber, 4)
-    .setValue(responseId || '');
-  spreadsheet.getSheetByName('FORM_TRACKER').getRange(rowNumber, 7).setValue('Submitted');
-  spreadsheet.getSheetByName('FORM_TRACKER').getRange(rowNumber, 8).setValue(new Date());
-  findPilotSheetRow_(spreadsheet, classInstanceId, playerId, 14).setValue('Submitted');
-  logEvent_(classInstanceId, playerId, 'FORM_SUBMISSION', 'SUCCESS',
-    'Assessment stored; Performance Agent report ' + report.reportId + ' created.',
-    '', '');
+  // — Requirement 9: Update FORM_TRACKER + TEST_5_PLAYERS —
+  var trackerSheet = workbook.getSheetByName('FORM_TRACKER');
+  var trackerRowNum = Number(tracker[8]);
+  trackerSheet.getRange(trackerRowNum, 4).setValue(responseId || '');
+  trackerSheet.getRange(trackerRowNum, 7).setValue('Submitted');
+  trackerSheet.getRange(trackerRowNum, 8).setValue(new Date());
+  findT5Cell_(workbook, classInstanceId, playerId, 14).setValue('Submitted');
+
+  log_(classInstanceId, playerId, 'FORM_SUBMISSION', 'SUCCESS',
+    'Assessment stored. Report: ' + reportResult.reportId, '', '');
 }
 
+// ---------------------------------------------------------------------------
+// SUBMISSION VALIDATION
+// ---------------------------------------------------------------------------
+
 function validateSubmission_(values, pilotRow) {
-  const fields = [
-    [FORM_FIELDS.CLASS_ID, 1],
-    [FORM_FIELDS.CLASS_INSTANCE_ID, 0],
-    [FORM_FIELDS.COACH_ID, 5],
-    [FORM_FIELDS.TEAM_ID, 8],
-    [FORM_FIELDS.PLAYER_ID, 9],
-    [FORM_FIELDS.PLAYER_NAME, 10],
+  // System fields must match pilot fixture
+  var checks = [
+    [F.CLASS_ID, 1],
+    [F.CLASS_INSTANCE_ID, 0],
+    [F.COACH_ID, 5],
+    [F.TEAM_ID, 8],
+    [F.PLAYER_ID, 9],
+    [F.PLAYER_NAME, 10],
   ];
-  fields.forEach(function (pair) {
+  checks.forEach(function (pair) {
     if (String(values[pair[0]] || '') !== String(pilotRow[pair[1]] || '')) {
-      throw new Error('System field mismatch: ' + pair[0]);
+      throw new Error('validateSubmission_: system field mismatch – ' + pair[0] +
+        ' (got "' + values[pair[0]] + '", expected "' + pilotRow[pair[1]] + '")');
     }
   });
-  if (!values[FORM_FIELDS.ATTENDANCE] || !values[FORM_FIELDS.EFFORT]) {
-    throw new Error('Attendance and effort are required.');
+  if (!values[F.ATTENDANCE]) {
+    throw new Error('validateSubmission_: Attendance_Status is required.');
   }
-  if (String(values[FORM_FIELDS.FITNESS_DUE]).toLowerCase() === 'yes' &&
-      (!values[FORM_FIELDS.FITNESS_NAME] || !values[FORM_FIELDS.FITNESS_RESULT])) {
-    throw new Error('Fitness test name and result are required when fitness testing is due.');
+  if (!values[F.EFFORT]) {
+    throw new Error('validateSubmission_: Effort is required.');
   }
-  if (String(values[FORM_FIELDS.SPRINT_DUE]).toLowerCase() === 'yes' &&
-      (!values[FORM_FIELDS.SPRINT_DISTANCE] || !values[FORM_FIELDS.SPRINT_TIME])) {
-    throw new Error('Sprint distance and time are required when sprint testing is due.');
+  if (String(values[F.FITNESS_DUE]).toLowerCase() === 'yes') {
+    if (!values[F.FITNESS_NAME] || !values[F.FITNESS_RESULT]) {
+      throw new Error('validateSubmission_: Fitness_Test_Name and Fitness_Result ' +
+        'are required when Fitness_Test_Due = Yes.');
+    }
   }
-  if (!values[FORM_FIELDS.CONFIRMATION]) {
-    throw new Error('Coach submission confirmation is required.');
+  if (String(values[F.SPRINT_DUE]).toLowerCase() === 'yes') {
+    if (!values[F.SPRINT_DISTANCE] || !values[F.SPRINT_TIME]) {
+      throw new Error('validateSubmission_: Sprint_Distance_m and Sprint_Time_seconds ' +
+        'are required when Sprint_Test_Due = Yes.');
+    }
   }
-  ['Effort', 'Discipline_Focus', 'Passing', 'Dribbling', 'Shooting', 'Ball_Control']
+  if (!values[F.CONFIRMATION]) {
+    throw new Error('validateSubmission_: Coach_Submission_Confirmation is required.');
+  }
+  [F.EFFORT, F.DISCIPLINE, F.PASSING, F.DRIBBLING, F.SHOOTING, F.BALL_CONTROL]
     .forEach(function (field) {
-      if (values[field] && (!/^[1-5]$/.test(values[field]))) {
-        throw new Error(field + ' must be a rating from 1 to 5.');
+      var v = values[field];
+      if (v && !/^[1-5]$/.test(v)) {
+        throw new Error('validateSubmission_: ' + field + ' must be 1–5, got "' + v + '"');
       }
     });
 }
 
-function recordFitness_(spreadsheet, values, playerId, date) {
-  if (String(values[FORM_FIELDS.FITNESS_DUE]).toLowerCase() !== 'yes') {
+// ---------------------------------------------------------------------------
+// REQUIREMENT 7: PHYSICAL ASSESSMENT
+// ---------------------------------------------------------------------------
+
+function recordFitness_(workbook, values, playerId, assessDate) {
+  if (String(values[F.FITNESS_DUE]).toLowerCase() !== 'yes') {
     return 'Not scheduled';
   }
-  const name = values[FORM_FIELDS.FITNESS_NAME];
-  const result = values[FORM_FIELDS.FITNESS_RESULT];
-  const id = 'FIT-' + values[FORM_FIELDS.CLASS_INSTANCE_ID] + '-' + playerId;
-  const note = name + ': ' + result;
-  appendOnce_(spreadsheet.getSheetByName('PHYSICAL_ASSESSMENT_RESULTS'), id, [
-    id, values[FORM_FIELDS.CLASS_INSTANCE_ID], date, playerId,
-    values[FORM_FIELDS.PLAYER_NAME], name, result, values[FORM_FIELDS.COACH_ID],
-    'Coach-entered result; protocol/unit should be consistent across tests.',
+  var testName = values[F.FITNESS_NAME];
+  var testResult = values[F.FITNESS_RESULT];
+  var id = 'FIT-' + values[F.CLASS_INSTANCE_ID] + '-' + playerId;
+  var summary = testName + ': ' + testResult;
+
+  // PHYSICAL_ASSESSMENT_RESULTS
+  appendOnce_(workbook.getSheetByName('PHYSICAL_ASSESSMENT_RESULTS'), id, [
+    id, values[F.CLASS_INSTANCE_ID], assessDate,
+    playerId, values[F.PLAYER_NAME],
+    testName, testResult, values[F.COACH_ID],
+    'Coach-entered. Ensure consistent protocol and unit across tests.',
   ]);
-  const category = name.toLowerCase();
-  const row = [
-    id, values[FORM_FIELDS.CLASS_INSTANCE_ID], date, playerId,
-    values[FORM_FIELDS.PLAYER_NAME], '', '', '', '', '', '', '', '', '',
-    values[FORM_FIELDS.COACH_ID], note,
+
+  // FITNESS_ASSESSMENT (map to endurance / agility / power columns)
+  var cat = testName.toLowerCase();
+  var faRow = [
+    id, values[F.CLASS_INSTANCE_ID], assessDate,
+    playerId, values[F.PLAYER_NAME],
+    '', '', '', '', '', '', '', '', '',
+    values[F.COACH_ID], summary,
   ];
-  if (/endurance|beep|yo-?yo/.test(category)) {
-    row[5] = name;
-    row[6] = result;
-  } else if (/agility/.test(category)) {
-    row[7] = name;
-    row[8] = result;
-  } else if (/power|jump|explosive/.test(category)) {
-    row[9] = name;
-    row[10] = result;
+  if (/endurance|beep|yo-?yo|cooper/.test(cat)) {
+    faRow[5] = testName; faRow[6] = testResult;
+  } else if (/agility|illinois/.test(cat)) {
+    faRow[7] = testName; faRow[8] = testResult;
+  } else if (/power|jump|explosive|broad/.test(cat)) {
+    faRow[9] = testName; faRow[10] = testResult;
   }
-  appendOnce_(spreadsheet.getSheetByName('FITNESS_ASSESSMENT'), id, row);
-  return note;
+  appendOnce_(workbook.getSheetByName('FITNESS_ASSESSMENT'), id, faRow);
+  return summary;
 }
 
-function recordSprint_(spreadsheet, values, playerId, date) {
-  if (String(values[FORM_FIELDS.SPRINT_DUE]).toLowerCase() !== 'yes') {
+function recordSprint_(workbook, values, playerId, assessDate) {
+  if (String(values[F.SPRINT_DUE]).toLowerCase() !== 'yes') {
     return 'Not scheduled';
   }
-  const distance = Number(values[FORM_FIELDS.SPRINT_DISTANCE]);
-  const time = Number(values[FORM_FIELDS.SPRINT_TIME]);
-  if (!Number.isFinite(distance) || distance <= 0 || !Number.isFinite(time) || time <= 0) {
-    throw new Error('Sprint distance and time must be positive numbers.');
+  var dist = Number(values[F.SPRINT_DISTANCE]);
+  var time = Number(values[F.SPRINT_TIME]);
+  if (!Number.isFinite(dist) || dist <= 0) {
+    throw new Error('recordSprint_: Sprint_Distance_m must be a positive number.');
   }
-  const id = 'SPR-' + values[FORM_FIELDS.CLASS_INSTANCE_ID] + '-' + playerId;
-  appendOnce_(spreadsheet.getSheetByName('SPRINT_ASSESSMENT'), id, [
-    id, values[FORM_FIELDS.CLASS_INSTANCE_ID], date, playerId,
-    values[FORM_FIELDS.PLAYER_NAME], distance === 10 ? time : '',
-    distance === 20 ? time : '',
-    '', '', values[FORM_FIELDS.COACH_ID],
-    'Distance: ' + distance + ' m; time: ' + time + ' seconds',
+  if (!Number.isFinite(time) || time <= 0) {
+    throw new Error('recordSprint_: Sprint_Time_seconds must be a positive number.');
+  }
+  var id = 'SPR-' + values[F.CLASS_INSTANCE_ID] + '-' + playerId;
+  appendOnce_(workbook.getSheetByName('SPRINT_ASSESSMENT'), id, [
+    id, values[F.CLASS_INSTANCE_ID], assessDate,
+    playerId, values[F.PLAYER_NAME],
+    dist === 10 ? time : '',
+    dist === 20 ? time : '',
+    '', '',
+    values[F.COACH_ID],
+    dist + ' m sprint: ' + time + ' s',
   ]);
-  return distance + ' m sprint: ' + time + ' seconds';
+  return dist + ' m sprint: ' + time + ' s';
 }
 
-function runPerformanceAgent_(
-  spreadsheet, values, playerId, classInstanceId, date, fitnessSummary, sprintSummary,
-) {
-  const ratingFields = [
-    ['Effort', FORM_FIELDS.EFFORT],
-    ['Discipline focus', FORM_FIELDS.DISCIPLINE],
-    ['Passing', FORM_FIELDS.PASSING],
-    ['Dribbling', FORM_FIELDS.DRIBBLING],
-    ['Shooting', FORM_FIELDS.SHOOTING],
-    ['Ball control', FORM_FIELDS.BALL_CONTROL],
+// ---------------------------------------------------------------------------
+// REQUIREMENT 8: PERFORMANCE AGENT
+// ---------------------------------------------------------------------------
+
+function runPerformanceAgent_(workbook, values, playerId, classInstanceId,
+                               assessDate, fitnessSummary, sprintSummary) {
+  var techFields = [
+    ['Passing', F.PASSING],
+    ['Dribbling', F.DRIBBLING],
+    ['Shooting', F.SHOOTING],
+    ['Ball Control', F.BALL_CONTROL],
   ];
-  const ratings = ratingFields.filter(function (pair) {
-    return /^[1-5]$/.test(values[pair[1]] || '');
+  var rated = techFields.filter(function (p) {
+    return /^[1-5]$/.test(values[p[1]] || '');
   });
-  const technical = ratings.filter(function (pair) {
-    return [FORM_FIELDS.PASSING, FORM_FIELDS.DRIBBLING, FORM_FIELDS.SHOOTING,
-      FORM_FIELDS.BALL_CONTROL].indexOf(pair[1]) >= 0;
-  });
-  const average = technical.length
-    ? technical.reduce(function (sum, pair) { return sum + Number(values[pair[1]]); }, 0) / technical.length
+  var techAvg = rated.length
+    ? Math.round(rated.reduce(function (s, p) {
+        return s + Number(values[p[1]]);
+      }, 0) / rated.length * 100) / 100
     : null;
-  const technicalSummary = technical.length
-    ? technical.map(function (pair) { return pair[0] + ' ' + values[pair[1]] + '/5'; }).join('; ')
+  var techSummary = rated.length
+    ? rated.map(function (p) { return p[0] + ' ' + values[p[1]] + '/5'; }).join('; ')
     : 'No technical ratings recorded';
-  const roundedAverage = average === null ? '' : Math.round(average * 100) / 100;
-  const insights = [
-    'Coach-observed effort: ' + values[FORM_FIELDS.EFFORT] + '/5.',
-    average === null
-      ? 'No technical skill ratings were recorded.'
-      : 'Mean of ' + technical.length + ' recorded technical ratings: ' + roundedAverage + '/5.',
-    values[FORM_FIELDS.STRENGTHS] ? 'Observed strength: ' + values[FORM_FIELDS.STRENGTHS] : '',
-    values[FORM_FIELDS.IMPROVEMENTS] ? 'Coach-identified development area: ' + values[FORM_FIELDS.IMPROVEMENTS] : '',
-    'No trend is inferred from this single pilot assessment.',
-  ].filter(Boolean).join(' ');
-  const reportId = 'RPT-' + classInstanceId + '-' + playerId;
-  const report = [
-    reportId, playerId, values[FORM_FIELDS.PLAYER_NAME], date, date,
-    fitnessSummary, sprintSummary, technicalSummary,
-    'Not assessed in the master form', 'Not assessed',
-    insights, 'COACH_REVIEW', 'No', 'Yes',
-  ];
-  appendOnce_(spreadsheet.getSheetByName('PERFORMANCE_REPORTS'), reportId, report);
 
-  const playerSheet = spreadsheet.getSheetByName('PLAYER_PERFORMANCE');
-  const playerRows = playerSheet.getDataRange().getValues();
-  const performance = [
-    playerId, values[FORM_FIELDS.PLAYER_NAME], classInstanceId, date,
-    values[FORM_FIELDS.ATTENDANCE], values[FORM_FIELDS.EFFORT], roundedAverage,
+  var insights = [
+    'Effort: ' + values[F.EFFORT] + '/5.',
+    techAvg !== null
+      ? 'Technical average (' + rated.length + ' skills): ' + techAvg + '/5.'
+      : 'No technical skill ratings recorded.',
+    values[F.STRENGTHS]    ? 'Strength observed: ' + values[F.STRENGTHS]        : '',
+    values[F.IMPROVEMENTS] ? 'Development area: ' + values[F.IMPROVEMENTS]      : '',
+    'Single-session result – no trend inferred.',
+  ].filter(Boolean).join(' ');
+
+  var reportId = 'RPT-' + classInstanceId + '-' + playerId;
+  appendOnce_(workbook.getSheetByName('PERFORMANCE_REPORTS'), reportId, [
+    reportId, playerId, values[F.PLAYER_NAME],
+    assessDate, assessDate,
+    fitnessSummary, sprintSummary, techSummary,
+    'Not assessed in this form', 'Not assessed',
+    insights, 'COACH_REVIEW', 'No', 'Yes',
+  ]);
+
+  // Upsert PLAYER_PERFORMANCE (latest record per player)
+  var ppSheet = workbook.getSheetByName('PLAYER_PERFORMANCE');
+  var ppRows = ppSheet.getDataRange().getValues();
+  var ppRecord = [
+    playerId, values[F.PLAYER_NAME], classInstanceId, assessDate,
+    values[F.ATTENDANCE], values[F.EFFORT],
+    techAvg !== null ? techAvg : '',
     fitnessSummary, sprintSummary, insights, reportId, new Date(),
   ];
-  const existingIndex = playerRows.findIndex(function (row, index) {
-    return index > 0 && String(row[0]) === playerId;
+  var existIdx = ppRows.findIndex(function (r, i) {
+    return i > 0 && String(r[0]) === playerId;
   });
-  if (existingIndex < 0) {
-    playerSheet.appendRow(performance);
+  if (existIdx < 0) {
+    ppSheet.appendRow(ppRecord);
   } else {
-    playerSheet.getRange(existingIndex + 1, 1, 1, performance.length).setValues([performance]);
+    ppSheet.getRange(existIdx + 1, 1, 1, ppRecord.length).setValues([ppRecord]);
   }
-  return { reportId: reportId, technicalAverage: roundedAverage };
+  return { reportId: reportId, techAvg: techAvg };
 }
 
-function appendOnce_(sheet, id, values) {
-  const existing = sheet.getDataRange().getDisplayValues();
-  if (existing.slice(1).some(function (row) { return row[0] === id; })) {
+// ---------------------------------------------------------------------------
+// HELPERS – SHEET OPERATIONS
+// ---------------------------------------------------------------------------
+
+function appendOnce_(sheet, id, rowValues) {
+  var existing = sheet.getDataRange().getDisplayValues();
+  if (existing.slice(1).some(function (r) { return r[0] === id; })) {
     return false;
   }
-  sheet.appendRow(values);
+  sheet.appendRow(rowValues);
   return true;
 }
 
-function findPilotRow_(spreadsheet, classInstanceId, playerId) {
-  const values = spreadsheet.getSheetByName('TEST_5_PLAYERS').getDataRange().getValues();
-  return values.slice(1).filter(function (row) {
-    return String(row[0]) === classInstanceId && String(row[9]) === playerId;
-  })[0] || null;
+function findPilotRow_(workbook, classInstanceId, playerId) {
+  var rows = workbook.getSheetByName('TEST_5_PLAYERS')
+    .getDataRange().getValues();
+  return rows.slice(1).find(function (r) {
+    return String(r[0]) === classInstanceId && String(r[9]) === playerId;
+  }) || null;
 }
 
-function findPilotSheetRow_(spreadsheet, classInstanceId, playerId, column) {
-  const sheet = spreadsheet.getSheetByName('TEST_5_PLAYERS');
-  const rows = sheet.getDataRange().getValues();
-  const index = rows.findIndex(function (row, i) {
-    return i > 0 && String(row[0]) === classInstanceId && String(row[9]) === playerId;
+function findT5Cell_(workbook, classInstanceId, playerId, col) {
+  var sheet = workbook.getSheetByName('TEST_5_PLAYERS');
+  var rows = sheet.getDataRange().getValues();
+  var idx = rows.findIndex(function (r, i) {
+    return i > 0 && String(r[0]) === classInstanceId && String(r[9]) === playerId;
   });
-  if (index < 1) {
-    throw new Error('Pilot player row was not found.');
+  if (idx < 1) {
+    throw new Error('findT5Cell_: pilot row not found for ' + playerId);
   }
-  return sheet.getRange(index + 1, column);
+  return sheet.getRange(idx + 1, col);
 }
 
-function getTrackerRow_(spreadsheet, classInstanceId, playerId) {
-  const sheet = spreadsheet.getSheetByName('FORM_TRACKER');
-  const rows = sheet.getDataRange().getValues();
-  const index = rows.findIndex(function (row, i) {
-    return i > 0 && String(row[0]) === classInstanceId && String(row[1]) === playerId;
+function getTrackerRow_(workbook, classInstanceId, playerId) {
+  var sheet = workbook.getSheetByName('FORM_TRACKER');
+  var rows = sheet.getDataRange().getValues();
+  var idx = rows.findIndex(function (r, i) {
+    return i > 0 && String(r[0]) === classInstanceId && String(r[1]) === playerId;
   });
-  return index < 1 ? null : rows[index].concat(index + 1);
+  return idx < 1 ? null : rows[idx].concat(idx + 1);
 }
 
-function upsertTracker_(spreadsheet, classInstanceId, playerId, formId, link) {
-  const sheet = spreadsheet.getSheetByName('FORM_TRACKER');
-  const rows = sheet.getDataRange().getValues();
-  const index = rows.findIndex(function (row, i) {
-    return i > 0 && String(row[0]) === classInstanceId && String(row[1]) === playerId;
+function upsertFormTracker_(workbook, classInstanceId, playerId, formId, link) {
+  var sheet = workbook.getSheetByName('FORM_TRACKER');
+  var rows = sheet.getDataRange().getValues();
+  var idx = rows.findIndex(function (r, i) {
+    return i > 0 && String(r[0]) === classInstanceId && String(r[1]) === playerId;
   });
-  const values = [
-    classInstanceId, playerId, formId, '', link, 'Pending', 'Pending', new Date(),
-  ];
-  if (index < 1) {
-    sheet.appendRow(values);
+  var record = [classInstanceId, playerId, formId, '', link, 'Pending', 'Pending', new Date()];
+  if (idx < 1) {
+    sheet.appendRow(record);
   } else {
-    sheet.getRange(index + 1, 1, 1, values.length).setValues([values]);
+    sheet.getRange(idx + 1, 1, 1, record.length).setValues([record]);
   }
 }
 
-function updateTrackerEmailStatus_(spreadsheet, classInstanceId, playerId, status) {
-  const sheet = spreadsheet.getSheetByName('FORM_TRACKER');
-  const rows = sheet.getDataRange().getValues();
-  const index = rows.findIndex(function (row, i) {
-    return i > 0 && String(row[0]) === classInstanceId && String(row[1]) === playerId;
+function updateTrackerEmailStatus_(workbook, classInstanceId, playerId, status) {
+  var sheet = workbook.getSheetByName('FORM_TRACKER');
+  var rows = sheet.getDataRange().getValues();
+  var idx = rows.findIndex(function (r, i) {
+    return i > 0 && String(r[0]) === classInstanceId && String(r[1]) === playerId;
   });
-  if (index < 1) {
-    throw new Error('FORM_TRACKER row missing for ' + playerId);
+  if (idx < 1) {
+    throw new Error('updateTrackerEmailStatus_: FORM_TRACKER row missing for ' + playerId);
   }
-  sheet.getRange(index + 1, 6).setValue(status);
-  sheet.getRange(index + 1, 8).setValue(new Date());
+  sheet.getRange(idx + 1, 6).setValue(status);
+  sheet.getRange(idx + 1, 8).setValue(new Date());
 }
 
-function isValidEmail_(value) {
-  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value || '').trim());
+function getClassScheduleRow_(workbook, classId) {
+  var rows = workbook.getSheetByName('CLASS_SCHEDULE')
+    .getDataRange().getValues();
+  return rows.slice(1).find(function (r) {
+    return String(r[0]) === classId;
+  }) || null;
 }
 
-function parseLocalDateTime_(dateValue, timeValue) {
-  const date = String(dateValue).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const time = String(timeValue).trim().match(/^(\d{2}):(\d{2})$/);
-  if (!date || !time) {
-    throw new Error('Class date/time must use YYYY-MM-DD and HH:MM.');
+function getWorkbook_() {
+  var id = PropertiesService.getScriptProperties().getProperty(CONFIG.workbookProperty);
+  if (!id) {
+    throw new Error('getWorkbook_: run setupPilot() first.');
   }
-  const timestamp = date[1] + '-' + date[2] + '-' + date[3] + 'T' +
-    time[1] + ':' + time[2] + ':00';
-  return new Date(Utilities.parseDate(timestamp, CONFIG.timezone, "yyyy-MM-dd'T'HH:mm:ss"));
+  return SpreadsheetApp.openById(id);
 }
 
-function logEvent_(classInstanceId, playerId, event, status, details, email, link) {
-  const spreadsheet = getPilotSpreadsheet_();
-  spreadsheet.getSheetByName('AUTOMATION_LOG').appendRow([
-    'LOG-' + Utilities.getUuid(), new Date(), classInstanceId, playerId,
-    event, status, String(details || '').slice(0, 500), email || '', link || '',
+// ---------------------------------------------------------------------------
+// HELPERS – DATE / TIME
+// ---------------------------------------------------------------------------
+
+/**
+ * Normalises a value that may be a Sheets Date object or a string to YYYY-MM-DD.
+ */
+function formatSheetDate_(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, CONFIG.timezone, 'yyyy-MM-dd');
+  }
+  var s = String(val).trim();
+  // If it already matches YYYY-MM-DD return it
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { return s; }
+  // Try parsing as a date string
+  var d = new Date(s);
+  if (!isNaN(d.getTime())) {
+    return Utilities.formatDate(d, CONFIG.timezone, 'yyyy-MM-dd');
+  }
+  return s; // fall back to original – parseClassDateTime_ will throw if wrong
+}
+
+/**
+ * Normalises a value that may be a Sheets Date object (time-of-day) or a string to HH:MM.
+ */
+function formatSheetTime_(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, CONFIG.timezone, 'HH:mm');
+  }
+  var s = String(val).trim();
+  if (/^\d{1,2}:\d{2}$/.test(s)) {
+    return ('0' + s).slice(-5); // ensure HH:MM
+  }
+  return s;
+}
+
+/**
+ * Parses a YYYY-MM-DD date and HH:MM time (both plain strings) into a Date in CONFIG.timezone.
+ */
+function parseClassDateTime_(dateStr, timeStr) {
+  var d = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  var t = timeStr.match(/^(\d{2}):(\d{2})$/);
+  if (!d || !t) {
+    throw new Error('parseClassDateTime_: invalid date "' + dateStr +
+      '" or time "' + timeStr + '". Expected YYYY-MM-DD and HH:MM.');
+  }
+  var iso = d[1] + '-' + d[2] + '-' + d[3] + 'T' + t[1] + ':' + t[2] + ':00';
+  return new Date(Utilities.parseDate(iso, CONFIG.timezone, "yyyy-MM-dd'T'HH:mm:ss"));
+}
+
+function safeStr_(val) {
+  if (val instanceof Date) {
+    // Should not normally be called on a date cell, but be safe
+    return Utilities.formatDate(val, CONFIG.timezone, 'yyyy-MM-dd');
+  }
+  return String(val == null ? '' : val).trim();
+}
+
+// ---------------------------------------------------------------------------
+// HELPERS – LOGGING & ALERTS (Requirement 10)
+// ---------------------------------------------------------------------------
+
+function log_(classInstanceId, playerId, event, status, details, emailTo, formLink) {
+  var workbook = getWorkbook_();
+  workbook.getSheetByName('AUTOMATION_LOG').appendRow([
+    'LOG-' + Utilities.getUuid(),
+    new Date(),
+    classInstanceId,
+    playerId,
+    event,
+    status,
+    String(details || '').slice(0, 500),
+    emailTo || '',
+    formLink || '',
   ]);
 }
 
-function logAndAlert_(classInstanceId, playerId, event, status, error, email, link) {
-  const message = error instanceof Error ? error.message : String(error);
-  logEvent_(classInstanceId, playerId, event, status, message, email, link);
-  const adminEmail = PropertiesService.getScriptProperties()
+function logAndAlert_(classInstanceId, playerId, event, status, err, emailTo, formLink) {
+  var message = (err instanceof Error) ? err.message : String(err);
+  log_(classInstanceId, playerId, event, status, message, emailTo, formLink);
+  var adminEmail = PropertiesService.getScriptProperties()
     .getProperty(CONFIG.adminEmailProperty);
   if (isValidEmail_(adminEmail)) {
     MailApp.sendEmail({
       to: adminEmail,
-      subject: 'Golden Boots automation alert: ' + event,
+      subject: 'Golden Boots ALERT: ' + event + ' (' + status + ')',
       body: [
         'Event: ' + event,
+        'Status: ' + status,
         'Class instance: ' + classInstanceId,
         'Player: ' + (playerId || 'N/A'),
-        'Status: ' + status,
         'Details: ' + message,
       ].join('\n'),
     });
   }
 }
 
-function getPilotSpreadsheet_() {
-  const id = PropertiesService.getScriptProperties()
-    .getProperty(CONFIG.spreadsheetProperty);
-  if (!id) {
-    throw new Error('Run setupPilot before using the assessment workflow.');
+// ---------------------------------------------------------------------------
+// HELPERS – MISC
+// ---------------------------------------------------------------------------
+
+function isValidEmail_(val) {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(val || '').trim());
+}
+
+function writeInfoTab_(workbook, form, adminEmail) {
+  var sheet = workbook.getSheetByName('START_HERE');
+  var info = [
+    ['Purpose', 'Golden Boots initial 5-player coach assessment pilot (synthetic data only).'],
+    ['Timezone', CONFIG.timezone],
+    ['Pilot class', CONFIG.classInstanceId + ' | ' + CONFIG.classId +
+      ' | ' + CONFIG.classDate + ' | ' + CONFIG.classStartTime + '–' + CONFIG.classEndTime],
+    ['Scheduler', 'Checks every ' + CONFIG.pollMinutes + ' min; fires once class end time passes.'],
+    ['Admin email', adminEmail],
+    ['Workbook URL', workbook.getUrl()],
+    ['Form URL', form.getPublishedUrl()],
+    ['Form editor', form.getEditUrl()],
+  ];
+  if (sheet.getLastRow() === 1) {
+    sheet.getRange(2, 1, info.length, 2).setValues(info);
+  } else {
+    // Overwrite info rows (rows 2–9) without touching any other data
+    sheet.getRange(2, 1, info.length, 2).setValues(info);
   }
-  return SpreadsheetApp.openById(id);
 }

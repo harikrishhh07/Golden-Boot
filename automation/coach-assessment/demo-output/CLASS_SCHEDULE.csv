@@ -1,2 +1,2 @@
 "Class_ID","Class_Name","Weekday","Start_Time","End_Time","Location","Coach_ID","Coach_Name","Team_ID","Team_Name","Age_Group","Training_Type","Start_Date","End_Date","Status","Notes"
-"GB-CLASS-001","Synthetic Pilot Class","SUN","16:00","17:00","Pilot field","COACH-001","Test Coach","TEAM-001","Pilot Team","Pilot","Training","2026-12-20","2026-12-20","Completed","Synthetic test fixture"
+"GB-CLASS-001","Synthetic Pilot Class","SAT","16:00","17:00","Pilot Field","COACH-001","Test Coach","TEAM-001","Pilot Team","U14","Training","2026-12-20","2026-12-20","Completed","Synthetic test fixture"

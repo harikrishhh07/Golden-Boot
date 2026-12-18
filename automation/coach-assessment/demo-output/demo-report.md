@@ -1,6 +1,6 @@
 # Golden Boots – coach assessment pilot: end-to-end demo run
 
-Executed: 2026-12-17T16:25:49.932Z
+Executed: 2026-12-18T04:11:27.866Z
 Runtime: Apps Script Code.gs driven by the local Google-service mocks in `automation/coach-assessment/simulator/` (no network access required).
 
 The same Code.gs is deployed unchanged to script.google.com for the live
@@ -40,18 +40,18 @@ Google-connected run; see automation/coach-assessment/README.md.
 
 ## Events captured in AUTOMATION_LOG
 
-- `COACH_ASSESSMENT_EMAIL` / `SENDING` -- One email with five player-specific form links.
-- `COACH_ASSESSMENT_LINK` / `SENT` -- Included in the single class email.
-- `COACH_ASSESSMENT_LINK` / `SENT` -- Included in the single class email.
-- `COACH_ASSESSMENT_LINK` / `SENT` -- Included in the single class email.
-- `COACH_ASSESSMENT_LINK` / `SENT` -- Included in the single class email.
-- `COACH_ASSESSMENT_LINK` / `SENT` -- Included in the single class email.
-- `COACH_ASSESSMENT_EMAIL` / `SENT` -- One email sent with five prefilled links.
-- `CLASS_END_TRIGGER` / `SKIPPED_DUPLICATE` -- Assessment email already sent for this class.
-- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored; Performance Agent report RPT-GB-TEST-001-PLAYER-001 created.
-- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored; Performance Agent report RPT-GB-TEST-001-PLAYER-002 created.
-- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored; Performance Agent report RPT-GB-TEST-001-PLAYER-003 created.
-- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored; Performance Agent report RPT-GB-TEST-001-PLAYER-004 created.
-- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored; Performance Agent report RPT-GB-TEST-001-PLAYER-005 created.
-- `FORM_SUBMISSION` / `SKIPPED_DUPLICATE` -- A valid response was already processed for this player and class.
-- `FORM_SUBMISSION` / `FAILED` -- Submission does not match an assigned pilot player and class.
+- `COACH_EMAIL` / `SENDING` -- Sending one email with 5 prefilled form links.
+- `COACH_EMAIL_LINK` / `SENT` -- Included in class email.
+- `COACH_EMAIL_LINK` / `SENT` -- Included in class email.
+- `COACH_EMAIL_LINK` / `SENT` -- Included in class email.
+- `COACH_EMAIL_LINK` / `SENT` -- Included in class email.
+- `COACH_EMAIL_LINK` / `SENT` -- Included in class email.
+- `COACH_EMAIL` / `SENT` -- Email sent with 5 prefilled links.
+- `CLASS_END_TRIGGER` / `SKIPPED_DUPLICATE` -- Email already sent for this class instance.
+- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored. Report: RPT-GB-TEST-001-PLAYER-001
+- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored. Report: RPT-GB-TEST-001-PLAYER-002
+- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored. Report: RPT-GB-TEST-001-PLAYER-003
+- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored. Report: RPT-GB-TEST-001-PLAYER-004
+- `FORM_SUBMISSION` / `SUCCESS` -- Assessment stored. Report: RPT-GB-TEST-001-PLAYER-005
+- `FORM_SUBMISSION` / `SKIPPED_DUPLICATE` -- Response already processed for this player and class.
+- `FORM_SUBMISSION` / `FAILED` -- handleSubmission_: no matching pilot row for GB-TEST-001 / PLAYER-999

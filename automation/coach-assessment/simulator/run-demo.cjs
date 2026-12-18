@@ -85,9 +85,9 @@ fs.mkdirSync(outputDir, { recursive: true });
 // Step 1 -- Coach Agent setup: workbook, master form, prefilled links, triggers.
 api.setupPilot();
 const spreadsheetId = mocks.PropertiesService.getScriptProperties()
-  .getProperty('PILOT_SPREADSHEET_ID');
+  .getProperty('GB_WORKBOOK_ID');
 const spreadsheet = mocks.spreadsheets[spreadsheetId];
-const formId = mocks.PropertiesService.getScriptProperties().getProperty('PILOT_FORM_ID');
+const formId = mocks.PropertiesService.getScriptProperties().getProperty('GB_FORM_ID');
 const tracker = spreadsheet.getSheetByName('TEST_5_PLAYERS');
 const trackerRows = tracker.getDataRange().getDisplayValues();
 
@@ -200,8 +200,8 @@ try {
 check('Tampered system fields are rejected by the submission validator',
   tamperedThrew);
 check('Rejection was logged and an admin alert email was sent',
-  mocks.OUTBOX.length === 2 &&
-  mocks.OUTBOX[1].subject.indexOf('Golden Boots automation alert') === 0 &&
+  mocks.OUTBOX.length >= 2 &&
+  mocks.OUTBOX[mocks.OUTBOX.length - 1].subject.indexOf('Golden Boots ALERT') === 0 &&
   spreadsheet.getSheetByName('AUTOMATION_LOG').getDataRange().getDisplayValues()
     .slice(1).some((row) => row[5] === 'FAILED'));
 

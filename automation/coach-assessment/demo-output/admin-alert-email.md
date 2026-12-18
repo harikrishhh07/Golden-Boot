@@ -2,12 +2,12 @@
 
 **To:** academy-admin@goldenboots.test
 
-**Subject:** Golden Boots automation alert: FORM_SUBMISSION
+**Subject:** Golden Boots ALERT: FORM_SUBMISSION (FAILED)
 
 ```
 Event: FORM_SUBMISSION
+Status: FAILED
 Class instance: GB-TEST-001
 Player: N/A
-Status: FAILED
-Details: Submission does not match an assigned pilot player and class.
+Details: handleSubmission_: no matching pilot row for GB-TEST-001 / PLAYER-999
 ```
